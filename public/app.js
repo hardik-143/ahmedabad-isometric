@@ -7702,6 +7702,8 @@ function enterWalk(x, z) {
   walkUI();
   if (!CFG.start && !localProfile() && !(ACC.user && ACC.user.unsafeMetadata && ACC.user.unsafeMetadata.gta)) openAvatar();
   dirty = true; lastInteract = performance.now();
+  // an upright phone plays as it is held; sideways gives the wider view, so say so once
+  if (document.documentElement.classList.contains('port')) setTimeout(() => toast('Turn your phone sideways for a wider view 📱'), 2500);
 }
 function exitWalk() {
   const W = WALK; if (!W.on || CFG.start) return;   // on foot only: there is no map to go back to
@@ -8023,12 +8025,13 @@ function stepWalk(dt) {
   // --- camera
   if (W.panel) { W.yaw = lerpAng(W.yaw, Math.atan2(Math.cos(P.th), Math.sin(P.th)), Math.min(1, dt * 4)); W.pitch = lerp(W.pitch, 0.1, Math.min(1, dt * 4)); }
   else if (!W.ride && performance.now() - W.lookT > (W.mode === 'walk' ? 2500 : 1500) && Math.abs(P.v) > 1.5) W.yaw = lerpAng(W.yaw, Math.atan2(-Math.cos(P.th), -Math.sin(P.th)), Math.min(1, dt * (W.mode === 'walk' ? 1.2 : 2.2)));   // swing in behind, GTA style
-  const tgt0 = W.ride && W.ride.pose ? [F.x, (W.ride.pose.y || 0) + (W.ride.kind === 'metro' ? 3 : 2), F.z] : [P.x, P.y + (W.panel ? 1.1 : W.mode === 'walk' ? 1.45 : 1.6), P.z];
+  const tgt0 = W.ride && W.ride.pose ? [F.x, (W.ride.pose.y || 0) + (W.ride.kind === 'metro' ? 3 : 2), F.z] : [P.x, P.y + (W.panel ? (VH() > VW() * 1.2 ? 0.95 : 1.1) : W.mode === 'walk' ? 1.45 : 1.6), P.z];
   if (!W.tgtS || Math.hypot(W.tgtS[0] - tgt0[0], W.tgtS[2] - tgt0[2]) > 6) W.tgtS = tgt0.slice();
   const kT = Math.min(1, dt * 16); for (let i = 0; i < 3; i++) W.tgtS[i] += (tgt0[i] - W.tgtS[i]) * kT;
   const tgt = W.tgtS;
   // a wall right behind you: rather than pushing the camera into your head, look down from higher up
-  const dist = W.panel ? (VH() < 560 ? 2.5 : 3.0) : W.dist; let pitch = W.pitch, cp, ox, oy, oz, d;
+  // (an upright phone shows you in the top half of the screen above the panel: stand further back so all of you fits)
+  const dist = W.panel ? (VH() > VW() * 1.2 ? 4.3 : Math.min(VW(), VH()) < 560 ? 2.6 : 3.0) : W.dist; let pitch = W.pitch, cp, ox, oy, oz, d;
   for (;;) {
     cp = Math.cos(pitch); ox = Math.sin(W.yaw) * cp; oy = Math.sin(pitch); oz = Math.cos(W.yaw) * cp;
     d = W.ride ? dist : camClip(tgt[0], tgt[1], tgt[2], ox, oy, oz, dist);
@@ -8043,9 +8046,11 @@ function stepWalk(dt) {
   if (!W.ride) cy = Math.max(cy, groundAt(cx, cz, cy) + 0.4);   // never inside a stair landing or the ground of a higher level
   pcam.position.set(cx, cy, cz);
   pcam.lookAt(tgt[0], tgt[1], tgt[2]);
-  // with the avatar panel open, the picture slides left so you stand in the middle of the space the panel leaves free
-  const pw = W.panel ? $('avPanel').offsetWidth + 16 : 0;
-  if (pw && pw < VW() * 0.75) { const sh = Math.round(pw / 2); if (!pcam.view || !pcam.view.enabled || pcam.view.offsetX !== sh || pcam.view.fullWidth !== VW() || pcam.view.fullHeight !== VH()) pcam.setViewOffset(VW(), VH(), sh, 0, VW(), VH()); }
+  // with the avatar panel open, the picture slides so you stand in the middle of the space the panel leaves free: left
+  // of a side panel, above a bottom sheet (an upright phone)
+  const AP = W.panel ? $('avPanel') : null, pw = AP ? AP.offsetWidth + 16 : 0, ph = AP ? AP.offsetHeight + 16 : 0;
+  const sx = pw && pw < VW() * 0.75 ? Math.round(pw / 2) : 0, sy = !sx && ph && ph < VH() * 0.8 ? Math.round(ph / 2) : 0;
+  if (sx || sy) { const v = pcam.view; if (!v || !v.enabled || v.offsetX !== sx || v.offsetY !== sy || v.fullWidth !== VW() || v.fullHeight !== VH()) pcam.setViewOffset(VW(), VH(), sx, sy, VW(), VH()); }
   else if (pcam.view && pcam.view.enabled) pcam.clearViewOffset();
   view.tx = F.x; view.tz = F.z; view.mpp = 0.06; view.az = W.yaw;
   scene.fog.color.copy(scene.background);
