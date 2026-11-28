@@ -4311,6 +4311,10 @@ function mkFlat(m, col, keepUV) {
 // after dark the market is lit by the stalls' tube lights and the strings of bulbs: lit surfaces in it (the floor, the
 // seating, the stalls) get light pools round every stall front and a general wash, in the shader, with no extra lights
 const MKL = Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0));
+// and a warm light that goes with you through it after dark, so you and the people round you are lit by the stalls too
+// (made at start, at zero, so turning it up never rebuilds the shaders; not on phones)
+const MK_LAMP = LITE ? null : new THREE.PointLight(0xffd9a8, 0, 22, 1.2);
+if (MK_LAMP) scene.add(MK_LAMP);
 function mkLit(mat, inst) {
   return hook(mat, {
     uniforms: { uMkL: { value: MKL } }, fHead: 'uniform vec4 uMkL[16];',
@@ -4538,8 +4542,9 @@ function stepManek(dt) {
   if (!MKC.built) { if (d < 800) buildManek(); return; }
   if (!MKC.meshes) return;
   if (!MKC.ppl && d < 160 && CHAR.state === 2) MKC.ppl = { list: [], q: mkPlan() };
-  if (MKC.ppl && d > 240) { mkDrop(); if (WALK.av && WALK.av.mkLit) { WALK.av.mkLit = -1; for (const n in WALK.av.mats) WALK.av.mats[n].emissiveIntensity = 0; } return; }
+  if (MKC.ppl && d > 240) { mkDrop(); if (MK_LAMP) MK_LAMP.intensity = 0; if (WALK.av && WALK.av.mkLit) { WALK.av.mkLit = -1; for (const n in WALK.av.mats) WALK.av.mats[n].emissiveIntensity = 0; } return; }
   if (!MKC.ppl) return;
+  if (MK_LAMP && MK_LAMP.intensity > 0) MK_LAMP.position.set(P.x, P.y + 3.4, P.z);
   const L = MKC.ppl;
   for (let n = 0; n < 2 && L.q.length; n++) { const e = mkSpawn(L.q.shift()); if (e) L.list.push(e); }
   if ((MKC.t -= dt) <= 0 || L.q.length) {   // under the stall lights after dark: everyone in the market shows their colours
@@ -4547,6 +4552,7 @@ function stepManek(dt) {
     const lit = (C, v) => { if (!C || C.mkLit === v) return; C.mkLit = v; for (const n in C.mats) { const m = C.mats[n], x = m.userData.mx; m.emissive.copy(x ? (x.uMix.value ? x.uTint.value : x.uRef ? x.uRef.value : m.color) : m.color); m.emissiveIntensity = v; } };
     for (const e of L.list) lit(e.C, k);
     if (WALK.av && WALK.av.mats) lit(WALK.av, inM(P.x, P.z) ? k : 0);
+    if (MK_LAMP) MK_LAMP.intensity = inM(P.x, P.z) ? 9 * U.uNight.value : 0;
     for (const C of PEDPOOL.list) if (C.ped) lit(C, inM(C.ped.x, C.ped.z) ? k : 0);
   }
   pcam.updateMatrixWorld(); _pfm.multiplyMatrices(pcam.projectionMatrix, pcam.matrixWorldInverse); _pfr.setFromProjectionMatrix(_pfm);
