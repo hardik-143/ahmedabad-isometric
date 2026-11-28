@@ -4389,7 +4389,7 @@ async function buildManek() {
     for (const side of [-1, 1]) for (const v of [4.5, 7.5]) for (let u = U0 + 3; u < U1 - 2; u += 3.3) {
       const uu = u + (v > 6 ? 1.6 : 0) + (R() - 0.5) * 0.5, p = at(uu), a = Math.atan2(p.tz, p.tx) + (R() - 0.5) * 0.25;
       const x = p.x + p.nx * v * side, z = p.z + p.nz * v * side;
-      tabs.push([x, z, a]); PROP_COL.circ.push([x, z, 0.5, 0.75]);
+      tabs.push([x, z, a]); PROP_COL.circ.push([x, z, 0.56, 0.75]);   // the 0.8 m top reaches 0.57 m at a corner
       const ca = Math.cos(a), sa = Math.sin(a), n = 2 + (R() * 3 | 0);
       const ring = [[0.66, 0], [-0.66, 0], [0, 0.66], [0, -0.66]].sort(() => R() - 0.5).slice(0, n);
       for (const [lx, lz] of ring) {
@@ -4397,6 +4397,7 @@ async function buildManek() {
         const th = Math.atan2(z - cz, x - cx) + (R() - 0.5) * 0.18;   // facing the table
         chairs.push([cx, cz, th, CH_COL[R() * CH_COL.length | 0]]);
         MKC.seats.push({ x: cx, z: cz, th, tx: x, tz: z, used: false });
+        PROP_COL.circ.push([cx, cz, 0.27, 0.85]);   // the chair (and whoever sits on it) is solid: walk round, not through
       }
     }
     const inst = (geo, mat, list, colOf) => {
@@ -8827,8 +8828,16 @@ function sayPlace(C, p, dt) {
 function sayDrop(C) { if (C.say) { C.say.e.remove(); C.say = null; } }
 // people are solid: you can't walk through them, and walking into one at more than a stroll gets a reaction
 function pedPush(P, r) {
-  const L = PEDS && PEDS.shown ? PEDS.list : null; if (!L) return;
   const PR = 0.3;
+  if (MKC.ppl) for (const e of MKC.ppl.list) {   // the market's people: customers at the counters (diners are on solid chairs, cooks inside the stalls)
+    if (e.k === 'eat' || !e.H) continue;
+    const q = e.H.position; if (Math.abs(q.y - (P.y || 0)) > 1.2) continue;
+    let nx = P.x - q.x, nz = P.z - q.z; const d = Math.hypot(nx, nz), rr = r + PR;
+    if (d >= rr) continue;
+    if (d < 1e-4) { nx = Math.cos(P.th); nz = Math.sin(P.th); } else { nx /= d; nz /= d; }
+    P.x += nx * (rr - d + 1e-3); P.z += nz * (rr - d + 1e-3);
+  }
+  const L = PEDS && PEDS.shown ? PEDS.list : null; if (!L) return;
   for (const C of PEDPOOL.list) {
     const p = C.ped; if (!p || Math.abs(p.y - (P.y || 0)) > 1.2) continue;
     let nx = P.x - p.x, nz = P.z - p.z; const d = Math.hypot(nx, nz), rr = r + PR;
