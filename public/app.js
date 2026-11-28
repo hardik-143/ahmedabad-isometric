@@ -2820,7 +2820,8 @@ const TIMES = {
   morning: { bear: 35, elev: 30, sun: '#ffe2bf', si: 1.75, sky: '#b8d0ea', gnd: '#9c8466', hi: 0.85, bg: '#cfd9e2', night: 0, exp: 1.0 },
   noon: { bear: 18, elev: 47, sun: '#fff3df', si: 1.9, sky: '#c6dcf5', gnd: '#a08a6a', hi: 0.9, bg: '#c7d6e4', night: 0, exp: 1.0 },
   golden: { bear: -12, elev: 17, sun: '#ffa65a', si: 2.1, sky: '#e9bf9b', gnd: '#6e5440', hi: 0.62, bg: '#e2bb98', night: 0, exp: 1.04 },
-  night: { bear: 25, elev: 50, sun: '#8ea6dc', si: 0.2, sky: '#23345a', gnd: '#100d0a', hi: 0.27, bg: '#070a12', night: 1, exp: 1.0 },
+  // a moonlit night: a cool moon strong enough to throw crisp dark shadows over a low ambient, a deep navy sky (and haze)
+  night: { bear: 25, elev: 50, sun: '#b4c6ee', si: 0.62, sky: '#3a4f80', gnd: '#1c1813', hi: 0.36, bg: '#16203a', night: 1, exp: 1.12 },
 };
 let tod = { ...TIMES.noon }, todFrom = null, todTo = null, todT = 1, todName = 'noon';
 const sunDir = new THREE.Vector3();
