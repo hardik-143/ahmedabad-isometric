@@ -2403,16 +2403,29 @@ const BESPOKE_BLD = [
   // the river (east) side stepped back floor by floor into shaded terrace gardens
   { x: -312, z: 957, r: 22, minFl: 8, need: 'patang', build: buildChinubhai },
 ];
+// open squares carved out of the survey: a building whose middle (or most of its outline) falls inside one is neither
+// drawn nor solid (S.bes[b] = 255). Manek Chowk's night food market fills one.
+const CLEAR_AREAS = [];
 function markBespoke(S, ox, oz) {   // S.bes[b] = 1 + index into BESPOKE_BLD; S.besRing[b] = the outline in metres
   if (S.bes !== undefined) return S;
   S.bes = null;
   const list = BESPOKE_BLD.filter((o) => CFG.landmarks.includes(o.need) && Math.abs(o.x - ox) < 600 + o.r && Math.abs(o.z - oz) < 600 + o.r);
-  if (!list.length) return S;
+  const clr = CLEAR_AREAS.filter((o) => Math.abs(o.x - ox) < 600 + o.r && Math.abs(o.z - oz) < 600 + o.r);
+  if (!list.length && !clr.length) return S;
   let rr = 0, pp = 0;
   for (let b = 0; b < S.n; b++) {
     const m = S.rl[rr]; let cx = 0, cz = 0;
     for (let j = 0; j < m; j++) { cx += S.abs[(pp + j) * 2]; cz += S.abs[(pp + j) * 2 + 1]; }
     cx = ox + cx / m * 0.1; cz = oz + cz / m * 0.1;
+    if (clr.length) {
+      let hit = clr.some((o) => o.inside(cx, cz));
+      // or any corner, or the middle of any wall, reaching into it (a building half in the square would stand in the stalls)
+      for (let j = 0; j < m && !hit; j++) {
+        const ax = ox + S.abs[(pp + j) * 2] * 0.1, az = oz + S.abs[(pp + j) * 2 + 1] * 0.1, k2 = (j + 1) % m, bx = ox + S.abs[(pp + k2) * 2] * 0.1, bz = oz + S.abs[(pp + k2) * 2 + 1] * 0.1;
+        hit = clr.some((o) => o.inside(ax, az) || o.inside((ax + bx) / 2, (az + bz) / 2));
+      }
+      if (hit) { if (!S.bes) { S.bes = new Uint8Array(S.n); S.besRing = {}; } S.bes[b] = 255; for (let k2 = 0; k2 < S.rc[b]; k2++) pp += S.rl[rr++]; continue; }
+    }
     const k = list.findIndex((o) => Math.hypot(cx - o.x, cz - o.z) < o.r && S.floors[b] >= o.minFl);
     if (k >= 0) {
       if (!S.bes) { S.bes = new Uint8Array(S.n); S.besRing = {}; }
@@ -2499,7 +2512,7 @@ function chunkBlocks(ch) {   // the chunk's buildings (blocks of cell houses are
   const S = markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz);
   buildingMeshes(S, ch.ox, ch.oz, (kd) => kd === 0, false, ch.reg, STREAM ? null : mapCtx);
   buildingMeshes(S, ch.ox, ch.oz, (kd) => kd === 1, true, ch.blk, STREAM ? null : mapCtx);
-  if (S.bes) for (let b = 0; b < S.n; b++) if (S.bes[b]) ch.reg.push(BESPOKE_BLD[S.bes[b] - 1].build(S.besRing[b], S.floors[b]));
+  if (S.bes) for (let b = 0; b < S.n; b++) if (S.bes[b] && S.bes[b] !== 255) ch.reg.push(BESPOKE_BLD[S.bes[b] - 1].build(S.besRing[b], S.floors[b]));
   for (const m of ch.reg) group.bld.add(m);
   for (const m of ch.blk) { group.bld.add(m); m.visible = !(ch.cells && ch.cells.length); }
 }
@@ -2586,7 +2599,7 @@ function buildCells(ch) {   // a slice of ~400 cell houses a call, so a dense ch
   if (!ch.cellsJob) {
     ch.cells = []; const cb = chBuf(ch, 'cells');
     if (!cb) { ch.cellsDone = true; return true; }
-    ch.cellsJob = { S: decodeBld(cb[0], cb[1]), i: 0 };
+    ch.cellsJob = { S: markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz), i: 0 };
   }
   const J = ch.cellsJob, n = J.S.n, k0 = ch.cells.length, i1 = Math.min(n, J.i + (LITE ? 140 : 400));
   buildingMeshes(J.S, ch.ox, ch.oz, () => true, false, ch.cells, null, J.i, i1);
@@ -2605,6 +2618,7 @@ function buildTrees(ch) {
     _p.set(X[i] * 0.1, 0, Z[i] * 0.1);
     _e.set(0, hash1(i + ch.cx * 131 + ch.cy * 977) * 6.283, 0); _q.setFromEuler(_e);
     if (vr === 4) _s.set(s * 0.55, s * 1.5, s * 0.55); else _s.set(s, s * (0.9 + 0.2 * hash1(i * 3)), s);
+    if (CLEAR_AREAS.length && CLEAR_AREAS.some((o) => o.inside(ch.ox + _p.x, ch.oz + _p.z))) _s.set(0, 0, 0);   // no trees in an open square
     _m.compose(_p, _q, _s); im.setMatrixAt(i, _m);
     tc[i * 4] = ch.ox + _p.x; tc[i * 4 + 1] = ch.oz + _p.z; tc[i * 4 + 2] = 0.3 * _s.x + 0.04; tc[i * 4 + 3] = 3.4 * _s.y;
     const c = TREE_COLS[vr]; const j = 0.88 + 0.22 * hash1(i * 17 + 3);
@@ -4205,9 +4219,355 @@ async function riverStalls(x, z, nx, nz) {
     WCOL.stale = true;
   } catch (e) { console.warn('stalls', e); }
 }
-// Manek Chowk: the old city's night food street (Manik Chowk road, south end looking up the street); a place you can go
-// straight to from the map
-let LOVE_AT = null, MANEK = { spawn: [1394.2, 1297], face: [1391.2, 1266] };   // where the I love Amdavad sign stands and the way it reads (players start in front of it)
+// ================================================================ Manek Chowk: the old city's night food market
+// By day the square sells vegetables and then gold; once the jewellers' shutters come down (about 9 pm) stalls roll in
+// along Manik Chowk road, plastic tables and chairs fill the street between them and people sit and eat till past
+// midnight: Balan's ghotala dosa, butter pav bhaji, pineapple and chocolate cheese sandwiches, ghughra sandwiches, kulfi,
+// jamun shots, paan and mukhwas. The street is carved out of the survey here (the buildings that stood in it go, through
+// CLEAR_AREAS), a stone floor goes down, two rows of stalls face each other across the seating with an aisle up the
+// middle, string lights hang across, and people sit at the tables eating.
+const MKC = (() => {
+  const P = [[1377.5, 1200.5], [1379.1, 1215.9], [1380.1, 1223.9], [1381.1, 1229.9], [1382.6, 1236.6], [1385.5, 1247.8], [1390.8, 1264.3],
+    [1392.8, 1272.4], [1393.8, 1280.3], [1394.1, 1285.1], [1394.4, 1305.5]];   // the road's centre line, north to south
+  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const at = (u) => {   // the point u metres along the road, its direction (t) and its side (n: +v)
+    u = Math.max(0, Math.min(S[S.length - 1], u)); let i = 1; while (i < S.length - 1 && S[i] < u) i++;
+    const a = P[i - 1], b = P[i], l = S[i] - S[i - 1], f = (u - S[i - 1]) / l, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+    return { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, tx, tz, nx: -tz, nz: tx };
+  };
+  const uv = (x, z) => {   // [along, across] in the road's frame
+    let best = 1e9, bu = 0, bv = 0;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], dx = P[i][0] - a[0], dz = P[i][1] - a[1], l = S[i] - S[i - 1];
+      const f = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l))), px = a[0] + dx * f, pz = a[1] + dz * f, d = Math.hypot(x - px, z - pz);
+      if (d < best) { best = d; bu = S[i - 1] + f * l; bv = ((x - px) * -dz + (z - pz) * dx) / l; }
+    }
+    return [bu, bv];
+  };
+  const U0 = 45, U1 = 105, HW = 12.4;
+  const box = (x, z) => x > 1355 && x < 1430 && z > 1225 && z < 1325;
+  const inside = (x, z) => { if (!box(x, z)) return false; const [u, v] = uv(x, z); return u > U0 - 1 && u < U1 + 1 && Math.abs(v) < HW; };
+  // where the tables and the stalls stand: people walking through keep to the aisle up the middle
+  const busy = (x, z) => { if (!M.built || !box(x, z)) return false; const [u, v] = uv(x, z); return u > U0 && u < U1 && Math.abs(v) > 3.3 && Math.abs(v) < HW; };
+  const M = { P, S, at, uv, U0, U1, HW, inside, busy, x: 1390, z: 1275, r: 75, built: false, ppl: null, seats: [], stalls: [], t: 0 };
+  CLEAR_AREAS.push({ x: M.x, z: M.z, r: M.r, inside });
+  return M;
+})();
+// what the stalls sell (Gujarati, English, the board's colour, and what stands on the counter: a griddle or a freezer)
+const MK_STALLS = [
+  ['ઘોટાલા ઢોસા', 'GHOTALA DOSA', '#c0392b', 'tawa'], ['પાઈનેપલ આઈસક્રીમ', 'PINEAPPLE ICE CREAM', '#e2a90f', 'ice'],
+  ['પાઉંભાજી', 'BUTTER PAV BHAJI', '#d35400', 'tawa'], ['ચોકલેટ ચીઝ સેન્ડવિચ', 'CHOCOLATE CHEESE SANDWICH', '#6d3b1f', 'grill'],
+  ['ઘૂઘરા સેન્ડવિચ', 'GHUGHRA SANDWICH', '#1e8449', 'grill'], ['કુલ્ફી', 'MATKA KULFI', '#2471a3', 'ice'],
+  ['પાઈનેપલ ચીઝ સેન્ડવિચ', 'PINEAPPLE CHEESE SANDWICH', '#b9770e', 'grill'], ['પાણીપુરી', 'PANI PURI', '#7d3c98', 'pot'],
+  ['ગ્વાલિયા ઢોસા', 'GWALIA DOSA', '#117a65', 'tawa'], ['પિઝ્ઝા', 'CHEESE PIZZA', '#a93226', 'grill'],
+  ['જાંબુ શોટ્સ', 'JAMUN SHOTS', '#5b2c6f', 'ice'], ['ગોલા', 'GOLA', '#1f618d', 'ice'],
+  ['પાન', 'PAAN', '#196f3d', 'pot'], ['મુખવાસ', 'MUKHWAS', '#9a7d0a', 'pot'],
+];
+// the floor: worn stone setts, laid in courses across the street
+function mkFloorTex() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#5d554b'; c.fillRect(0, 0, 512, 512);
+  const R = seeded(77);
+  for (let r = 0; r < 8; r++) for (let k = -1; k < 9; k++) {
+    const x = k * 64 + (r % 2) * 32, y = r * 64, l = 150 + R() * 40 | 0, w = R() * 14 | 0;
+    c.fillStyle = `rgb(${l + w},${l - 4 + (w >> 1)},${l - 14})`; c.fillRect(x + 3, y + 3, 58, 58);
+    c.fillStyle = 'rgba(0,0,0,.06)'; c.fillRect(x + 3, y + 46, 58, 15);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// plastic chair (seat 0.45 m, facing +x) and table (top 0.74 m): one geometry each, drawn as instances
+function mkChairGeo() {
+  const parts = [], bx = (x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); parts.push(g.toNonIndexed()); };
+  bx(-0.21, 0.21, 0.42, 0.45, -0.21, 0.21);                                     // seat
+  for (const x of [-0.18, 0.18]) for (const z of [-0.18, 0.18]) bx(x - 0.02, x + 0.02, 0, 0.42, z - 0.02, z + 0.02);   // legs
+  const back = new THREE.BoxGeometry(0.035, 0.4, 0.42); back.translate(0, 0.2, 0); back.rotateZ(0.12); back.translate(-0.215, 0.45, 0); parts.push(back.toNonIndexed());
+  for (const z of [-0.2, 0.2]) bx(-0.2, 0.06, 0.6, 0.62, z - 0.015, z + 0.015);   // arm rests
+  const g = mergeGeometries(parts); g.deleteAttribute('uv'); return g;
+}
+function mkTableGeo() {
+  const parts = [], bx = (x0, x1, y0, y1, z0, z1) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); parts.push(g.toNonIndexed()); };
+  bx(-0.4, 0.4, 0.71, 0.74, -0.4, 0.4);
+  for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) bx(x - 0.025, x + 0.025, 0, 0.71, z - 0.025, z + 0.025);
+  const g = mergeGeometries(parts); g.deleteAttribute('uv'); return g;
+}
+// a glTF part as plain float geometry (positions, normals, maybe uvs) in world space, coloured
+function mkFlat(m, col, keepUV) {
+  const src = m.geometry, n = src.index ? src.index.count : src.attributes.position.count, idx = src.index;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), T = keepUV ? new Float32Array(n * 2) : null;
+  const pa = src.attributes.position, na = src.attributes.normal, ta = src.attributes.uv;
+  const nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const j = idx ? idx.getX(i) : i;
+    v.fromBufferAttribute(pa, j).applyMatrix4(m.matrixWorld); P.set([v.x, v.y, v.z], i * 3);
+    if (na) { v.fromBufferAttribute(na, j).applyMatrix3(nm).normalize(); N.set([v.x, v.y, v.z], i * 3); }
+    C.set([col.r, col.g, col.b], i * 3);
+    if (T && ta) T.set([ta.getX(j), ta.getY(j)], i * 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); if (T) g.setAttribute('uv', new THREE.BufferAttribute(T, 2));
+  if (!na) g.computeVertexNormals();
+  return g;
+}
+// after dark the market is lit by the stalls' tube lights and the strings of bulbs: lit surfaces in it (the floor, the
+// seating, the stalls) get light pools round every stall front and a general wash, in the shader, with no extra lights
+const MKL = Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0));
+function mkLit(mat, inst) {
+  return hook(mat, {
+    uniforms: { uMkL: { value: MKL } }, fHead: 'uniform vec4 uMkL[16];',
+    vBody: inst ? '#ifdef USE_INSTANCING\nvWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#endif' : '',
+    fEmissive: `float mkG = 0.0;
+      for (int i = 0; i < 16; i++) { vec2 d = vWPos.xz - uMkL[i].xy; mkG += uMkL[i].w * exp(-dot(d, d) / 26.0); }
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.87, 0.7) * (0.3 + 0.95 * min(mkG, 1.3)) * uNight;`,
+  });
+}
+async function buildManek() {
+  if (MKC.built) return; MKC.built = true;
+  try {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
+    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    const [g] = await Promise.all([L.loadAsync('models/riverfront.glb'), document.fonts.load('800 80px "Noto Sans Gujarati"').catch(() => {})]);
+    const { at, U0, U1, HW } = MKC, out = [], y0 = 0.025;
+    const add = (o, ro = 10) => { o.renderOrder = ro; o.traverse((m) => { if (m.isMesh) m.renderOrder = ro; }); group.ground.add(o); out.push(o); return o; };
+    // ---- the floor: a ribbon down the street, u metres along by v across
+    {
+      const pos = [], uvs = [], idx = []; let k = 0;
+      for (let u = U0; u <= U1 + 1e-6; u += 1) {
+        const p = at(u);
+        for (const s of [-1, 1]) { pos.push(p.x + p.nx * HW * s, y0, p.z + p.nz * HW * s); uvs.push((HW * s) / 2.2, u / 2.2); }
+        if (k) idx.push(k * 2 - 2, k * 2 - 1, k * 2, k * 2 - 1, k * 2 + 1, k * 2);
+        k++;
+      }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); fg.setIndex(idx); fg.computeVertexNormals();
+      for (let i = 1; i < pos.length; i += 3) fg.attributes.normal.setXYZ((i - 1) / 3, 0, 1, 0);
+      const fm = new THREE.Mesh(fg, mkLit(new THREE.MeshLambertMaterial({ map: mkFloorTex() }), false)); fm.receiveShadow = true;
+      add(fm, 9);
+    }
+    // ---- the stalls: two rows facing each other, their parts merged into a few meshes (one draw each for all of them)
+    const kiosk = g.scene.getObjectByName('Kiosk'), N = MK_STALLS.length, half = N / 2, step = (U1 - U0 - 8) / (half - 1);
+    const plain = [], glow = [], lit = [], signs = [];
+    const atlas = document.createElement('canvas'); atlas.width = 1024; atlas.height = 200 * N; const ac = atlas.getContext('2d');
+    for (let i = 0; i < N; i++) {
+      const side = i < half ? 1 : -1, j = i % half, u = U0 + (side > 0 ? 4 : 6) + j * step, p = at(u);
+      if (u > U1 - 1.5) continue;
+      const v = 11.2, x = p.x + p.nx * v * side, z = p.z + p.nz * v * side, fx = -p.nx * side, fz = -p.nz * side;   // facing the street
+      const [gu, en, bg, kit] = MK_STALLS[i];
+      // the board: drawn into one atlas row
+      const sv = stallSign(gu, en, bg).image; ac.drawImage(sv, 0, i * 200);
+      const o = new THREE.Group(); o.add(kiosk.clone(true)); o.position.set(x, y0, z); o.rotation.y = Math.atan2(-fz, fx); o.updateMatrixWorld(true);
+      o.traverse((m) => {
+        if (!m.isMesh) return;
+        const nm = m.material.name, col = (nm === 'Body' || nm === 'AwningA' ? new THREE.Color(bg) : m.material.color.clone());
+        if (nm === 'Sign') { const gg = mkFlat(m, new THREE.Color(1, 1, 1), true), t = gg.attributes.uv; for (let q = 0; q < t.count; q++) t.setY(q, (i + t.getY(q)) / N); signs.push(gg); }
+        else if (nm === 'Bulb') lit.push(mkFlat(m, new THREE.Color('#ffe7a8')));
+        else if (nm.startsWith('Goods') || nm === 'Steel' || nm === 'Wood' || nm === 'Glass') glow.push(mkFlat(m, col));
+        else plain.push(mkFlat(m, col));
+      });
+      // on the counter (local +x is the front; the counter top is 1.35 m up, 0.5 to 1.12 m out)
+      const L2W = (gg) => { gg.applyMatrix4(o.matrixWorld); return gg; }, paintG = (gg, c) => { const cc = new THREE.Color(c), n2 = gg.attributes.position.count, a = new Float32Array(n2 * 3); for (let q = 0; q < n2; q++) a.set([cc.r, cc.g, cc.b], q * 3); gg.setAttribute('color', new THREE.BufferAttribute(a, 3)); gg.deleteAttribute('uv'); return gg; };
+      if (kit === 'tawa') { const t = new THREE.CylinderGeometry(0.5, 0.52, 0.04, 20).toNonIndexed(); t.translate(0.8, 1.38, 0.35); glow.push(paintG(L2W(t), '#2b2622')); const b = new THREE.BoxGeometry(0.32, 0.12, 0.22).toNonIndexed(); b.translate(0.75, 1.42, -0.75); glow.push(paintG(L2W(b), '#f4e04d')); }
+      else if (kit === 'ice') { const b = new THREE.BoxGeometry(0.55, 0.5, 1.1).toNonIndexed(); b.translate(0.8, 1.6, 0.25); glow.push(paintG(L2W(b), '#f2f4f5')); const lid = new THREE.BoxGeometry(0.56, 0.03, 1.12).toNonIndexed(); lid.translate(0.8, 1.86, 0.25); glow.push(paintG(L2W(lid), '#7fb3d5')); }
+      else if (kit === 'grill') for (const zz of [-0.5, 0.1, 0.7]) { const b = new THREE.BoxGeometry(0.34, 0.1, 0.4).toNonIndexed(); b.translate(0.8, 1.41, zz); glow.push(paintG(L2W(b), '#3a3a3a')); }
+      else for (const zz of [-0.6, 0, 0.6]) { const b = new THREE.CylinderGeometry(0.17, 0.15, 0.3, 12).toNonIndexed(); b.translate(0.8, 1.5, zz); glow.push(paintG(L2W(b), zz ? '#c9c9c9' : '#b5651d')); }
+      // a white tube light under the awning
+      { const t = new THREE.BoxGeometry(0.05, 0.05, 1.5).toNonIndexed(); t.translate(1.55, 2.42, 0); lit.push(paintG(L2W(t), '#eef6ff')); }
+      MKC.stalls.push({ x, z, fx, fz, ax: p.tx, az: p.tz, kit }); MKL[MKC.stalls.length - 1].set(x + fx * 1.9, z + fz * 1.9, 0, 1);
+      PROP_COL.box.push([x + fx * 0.06, z + fz * 0.06, p.tx, p.tz, 1.55, 1.05, 3.3]);
+    }
+    const atex = new THREE.CanvasTexture(atlas); atex.colorSpace = THREE.SRGBColorSpace; atex.anisotropy = 8; atex.flipY = false;
+    const mergeTo = (list, mat) => { if (!list.length) return null; const gg = mergeGeometries(list); const m = new THREE.Mesh(gg, mat); m.castShadow = true; m.receiveShadow = true; return add(m); };
+    mergeTo(plain, mkLit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false));
+    { const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffb35c' }); mat.userData.glow = 0.2; mat.emissiveIntensity = 0.2 * U.uNight.value; NIGHT_GLOW.push(mat); mergeTo(glow, mat); }
+    mergeTo(lit, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    { const mat = new THREE.MeshLambertMaterial({ map: atex, emissive: 0xffffff, emissiveMap: atex, emissiveIntensity: 0.35 }); const m = mergeTo(signs.map((s2) => { s2.deleteAttribute('color'); return s2; }), mat); if (m) m.castShadow = false; }
+    // ---- seating: rows of tables either side of the aisle, two to four plastic chairs round each, a little askew
+    const R = seeded(4243), tabs = [], chairs = [], CH_COL = ['#c0392b', '#c0392b', '#c0392b', '#1f4e8c', '#e8e4dc', '#1e8449'];
+    for (const side of [-1, 1]) for (const v of [4.5, 7.5]) for (let u = U0 + 3; u < U1 - 2; u += 3.3) {
+      const uu = u + (v > 6 ? 1.6 : 0) + (R() - 0.5) * 0.5, p = at(uu), a = Math.atan2(p.tz, p.tx) + (R() - 0.5) * 0.25;
+      const x = p.x + p.nx * v * side, z = p.z + p.nz * v * side;
+      tabs.push([x, z, a]); PROP_COL.circ.push([x, z, 0.5, 0.75]);
+      const ca = Math.cos(a), sa = Math.sin(a), n = 2 + (R() * 3 | 0);
+      const ring = [[0.66, 0], [-0.66, 0], [0, 0.66], [0, -0.66]].sort(() => R() - 0.5).slice(0, n);
+      for (const [lx, lz] of ring) {
+        const cx = x + lx * ca - lz * sa + (R() - 0.5) * 0.08, cz = z + lx * sa + lz * ca + (R() - 0.5) * 0.08;
+        const th = Math.atan2(z - cz, x - cx) + (R() - 0.5) * 0.18;   // facing the table
+        chairs.push([cx, cz, th, CH_COL[R() * CH_COL.length | 0]]);
+        MKC.seats.push({ x: cx, z: cz, th, tx: x, tz: z, used: false });
+      }
+    }
+    const inst = (geo, mat, list, colOf) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length), c = new THREE.Color();
+      list.forEach(([x, z, a, col], i) => { _p.set(x, y0, z); _e.set(0, -a, 0); _q.setFromEuler(_e); _s.set(1, 1, 1); _m.compose(_p, _q, _s); im.setMatrixAt(i, _m); im.setColorAt(i, c.set(colOf ? colOf(col) : col)); });
+      im.castShadow = !LITE; im.receiveShadow = true; im.computeBoundingSphere(); return add(im);
+    };
+    inst(mkTableGeo(), mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true), tabs, () => '#e9e6df');
+    inst(mkChairGeo(), mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true), chairs);
+    // steel plates and glasses on the tables
+    {
+      const plate = new THREE.CylinderGeometry(0.12, 0.1, 0.02, 14), glass = new THREE.CylinderGeometry(0.035, 0.03, 0.1, 8), pl = [], gl = [];
+      for (const [x, z, a] of tabs) { const n = 1 + (R() * 3 | 0); for (let k = 0; k < n; k++) { const ang = a + k * 2.1 + R(), r = 0.18 + R() * 0.1; pl.push([x + Math.cos(ang) * r, z + Math.sin(ang) * r, 0]); if (R() < 0.5) gl.push([x + Math.cos(ang + 0.6) * 0.26, z + Math.sin(ang + 0.6) * 0.26, 0]); } }
+      const put = (geo, list, col, h) => { const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: col }), list.length); list.forEach(([x, z], i) => { _m.makeTranslation(x, y0 + h, z); im.setMatrixAt(i, _m); }); im.computeBoundingSphere(); add(im); };
+      put(plate, pl, '#c8ccd0', 0.75); put(glass, gl, '#d8e4ec', 0.79);
+      // what is on them: a rolled dosa, a heap of bhaji with buns, toasted sandwich halves, a kulfi
+      const FOOD = ['#d9a441', '#c4532a', '#8a5a2b', '#efd27a', '#e9c46a'], fg = new THREE.BoxGeometry(0.17, 0.04, 0.07), fim = new THREE.InstancedMesh(fg, mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true), pl.length * 2), cc = new THREE.Color();
+      pl.forEach(([x, z], i) => { for (let k = 0; k < 2; k++) { const a = R() * 6.28; _p.set(x + (k - 0.5) * 0.05, y0 + 0.78, z + (k - 0.5) * 0.04); _e.set(0, a, 0); _q.setFromEuler(_e); _s.set(1, 1 + k * 0.5, 1); _m.compose(_p, _q, _s); fim.setMatrixAt(i * 2 + k, _m); fim.setColorAt(i * 2 + k, cc.set(FOOD[(i + k * 2) % FOOD.length])); } });
+      fim.computeBoundingSphere(); add(fim);
+    }
+    // ---- string lights across the street between the stall rows (a sagging wire, a coloured bulb every 0.7 m)
+    {
+      const bulbs = [], segs = [];
+      for (let u = U0 + 4; u < U1 - 2; u += 7.5) {
+        const a = at(u), b = at(u + 3.5), A = [a.x + a.nx * 10, a.z + a.nz * 10], B = [b.x - b.nx * 10, b.z - b.nz * 10];
+        const n = Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 0.7); let prev = null;
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, cur = [A[0] + (B[0] - A[0]) * t, y0 + 3.9 - Math.sin(t * Math.PI) * 0.9, A[1] + (B[1] - A[1]) * t];
+          bulbs.push([cur[0], cur[1] - 0.06, cur[2]]); if (prev) segs.push(...prev, ...cur); prev = cur;
+        }
+      }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+      add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#2a2a2a' })), 10);
+      const bg = new THREE.SphereGeometry(0.055, 6, 4), cols = ['#ffd27a', '#ff8a5c', '#9fe0ff', '#ffe9b0', '#b8ff9f'];
+      const im = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ color: '#ffffff' }), bulbs.length), c = new THREE.Color();
+      bulbs.forEach(([x, y, z], i) => { _m.makeTranslation(x, y, z); im.setMatrixAt(i, _m); im.setColorAt(i, c.set(cols[i % cols.length])); });
+      im.computeBoundingSphere(); add(im);
+    }
+    // ---- a cloth banner across each end, on two bamboo poles
+    {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 160; const c = cv.getContext('2d');
+      c.fillStyle = '#b8322a'; c.fillRect(0, 0, 1024, 160); c.fillStyle = '#f4c542'; c.fillRect(0, 0, 1024, 10); c.fillRect(0, 150, 1024, 10);
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '800 62px "Noto Sans Gujarati", sans-serif'; c.fillText('માણેકચોક ખાણીપીણી બજાર', 512, 64);
+      c.font = '700 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('M A N E K   C H O W K   ·   N I G H T   F O O D   M A R K E T', 512, 122);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+      const mat = new THREE.MeshLambertMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.25 });
+      const pole = new THREE.MeshLambertMaterial({ color: '#a8844f' });
+      for (const u of [U0 + 1.2, U1 - 1.2]) {
+        const p = at(u), w = 9.2;
+        for (const flip of [0, Math.PI]) {   // back to back, so it reads the right way round from either side
+          const b = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 160 / 1024), mat);
+          b.position.set(p.x + p.tx * (flip ? 0.01 : -0.01), y0 + 4.6, p.z + p.tz * (flip ? 0.01 : -0.01)); b.rotation.y = Math.atan2(-p.nz, p.nx) + flip; add(b);
+        }
+        for (const s2 of [-1, 1]) { const pl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 5.4, 6), pole); pl2.position.set(p.x + p.nx * (w / 2 + 0.05) * s2, y0 + 2.7, p.z + p.nz * (w / 2 + 0.05) * s2); pl2.castShadow = true; add(pl2); PROP_COL.circ.push([pl2.position.x, pl2.position.z, 0.12, 5.4]); }
+      }
+    }
+    MKC.meshes = out; WCOL.stale = true; dirty = true;
+  } catch (e) { console.warn('manek', e); }
+}
+
+// ---- the people at Manek Chowk: diners at the tables (a hand going from the plate to the mouth now and then), people
+// waiting at the counters, a cook behind each counter. Made as you come near, dropped once you have gone.
+function mkPerson(h, female) {
+  const outfit = female ? 'western' : h < 0.45 ? 'shirt' : 'tshirt';
+  const list = female ? CROWD.women : CROWD.men.filter((m) => m !== 'ch33'), model = list[Math.floor(h * 7919) % list.length];
+  if (!CHAR.info[model]) return null;
+  const C = makeChar({ outfit, model }), tone = (k) => AV_TOP[(h * k | 0) % AV_TOP.length];
+  const own = [(h * 31) % 1 < 0.35, (h * 17) % 1 < 0.3];
+  chLook(C, { outfit, topC: own[0] ? null : tone(37), botC: own[1] ? null : female ? AV_BOT2[(h * 53 | 0) % AV_BOT2.length] : AV_BOT[(h * 53 | 0) % AV_BOT.length], skin: (h * 97 | 0) % 4, hairc: (h * 13) % 1 < 0.12 ? 3 : 0 });
+  C.root.traverse((n) => { if (n.isMesh) n.castShadow = !LITE; });
+  return C;
+}
+// a Mixamo body sat on a chair facing +x of its holder H (the chair's seat 0.45 m up, the table's top 0.74 m, its near
+// edge 0.25 m in front): back tipped towards the table, thighs level, shins down to the floor, the left forearm on the
+// table, the right hand between the plate (ph 0) and the mouth (ph 1)
+const MK_SEAT = { hip: [-0.07, 0.59], foot: 0.08, lhand: [0.34, 0.8, -0.21], plate: [0.4, 0.81, 0.12] };
+function seatPose(C, H, ph) {
+  if (!C.rig) C.rig = {};
+  const g = (n) => { if (!(n in C.rig)) { const b = chBone(C.model, n); C.rig[n] = b ? C.obj.getObjectByName(b) : null; } return C.rig[n]; };
+  H.updateMatrixWorld(true);
+  const toW = (x, y, z, out) => out.set(x, y, z).applyMatrix4(H.matrixWorld);
+  _pl.set(0, 0, 1).transformDirection(H.matrixWorld); _pw.set(1, 0, 0).transformDirection(H.matrixWorld);
+  const arm = (sd, T, grip) => {
+    const up = g('UpperArm' + sd), lo = g('LowerArm' + sd), end = g('Palm' + sd); if (!up || !lo || !end) return;
+    const zs = sd === 'L' ? -1 : 1;
+    const pole = new THREE.Vector3().copy(_pl).multiplyScalar(zs * 0.45).addScaledVector(_pw, -0.55).addScaledVector(_by, -0.8).normalize();
+    ik2(up, lo, end, T, pole);
+    if (grip) gripHand(C, sd, _pw);
+  };
+  if (!C.seated) {
+    C.seated = true;
+    const ab = g('Abdomen'); if (ab) { _iq.setFromAxisAngle(_pl, -0.2); boneWorldTurn(ab, _iq); }
+    const nk = g('Neck'); if (nk) { _iq.setFromAxisAngle(_pl, 0.07); boneWorldTurn(nk, _iq); }   // the head stays bowed a little, over the plate
+    for (const sd of ['L', 'R']) {
+      const up = g('UpperLeg' + sd), lo = g('LowerLeg' + sd), end = g('LowerLeg' + sd + '_end'); if (!up || !lo || !end) continue;
+      up.getWorldPosition(_ia); lo.getWorldPosition(_ib); end.getWorldPosition(_ic);
+      const tl = _ia.distanceTo(_ib), sl = _ib.distanceTo(_ic), zs = sd === 'L' ? -1 : 1, hip = H.worldToLocal(_ia.clone());
+      toW(hip.x + tl * 0.97, Math.max(MK_SEAT.foot, hip.y - sl * 0.98), zs * 0.12, _pp);
+      ik2(up, lo, end, _pp.clone(), new THREE.Vector3().copy(_pw).addScaledVector(_pl, zs * 0.2).addScaledVector(_by, 0.3).normalize());
+    }
+    arm('L', toW(...MK_SEAT.lhand, new THREE.Vector3()), true);
+    C.plateW = toW(...MK_SEAT.plate, new THREE.Vector3());
+  }
+  // the right hand: to the mouth (in front of the face, a little below the head bone's level ... the jaw) and back
+  let T = C.plateW;
+  if (ph > 0) {
+    const hd = g('Head'); hd.getWorldPosition(_ib); const hl = H.worldToLocal(_ib.clone());
+    const M = toW(hl.x + 0.12, hl.y + 0.02, 0.05, new THREE.Vector3()), e = ph * ph * (3 - 2 * ph);
+    T = new THREE.Vector3().lerpVectors(C.plateW, M, e);
+  }
+  arm('R', T, ph < 0.2);
+}
+function mkPlan() {   // who goes where: seats for the diners, a cook in each stall, people at some counters
+  const R = seeded(911), nD = LITE ? 9 : 18, nC = LITE ? 3 : 6, nV = LITE ? 4 : 9, q = [];
+  const seats = MKC.seats.map((s, i) => [hash1(i * 7 + 3), s]).sort((a, b) => a[0] - b[0]).slice(0, nD).map((e) => e[1]);
+  for (const s of seats) q.push({ k: 'eat', s, h: R(), f: R() < 0.45 });
+  const st = MKC.stalls.map((s, i) => [hash1(i * 13 + 5), s]).sort((a, b) => a[0] - b[0]);
+  for (const [, s] of st.slice(0, nV)) q.push({ k: 'cook', s, h: R(), f: R() < 0.2 });
+  for (const [, s] of st.slice(0, nC)) q.push({ k: 'wait', s, h: R(), f: R() < 0.45, off: (R() - 0.5) * 1.6 });
+  return q;
+}
+function mkSpawn(e) {
+  const C = mkPerson(e.h, e.f); if (!C) return null;
+  const H = new THREE.Group(); H.add(C.root); scene.add(H);
+  const I = CHAR.info[C.model], y = 0.025;
+  if (e.k === 'eat') {
+    H.position.set(e.s.x, y, e.s.z); H.rotation.y = -e.s.th;
+    C.root.position.set(MK_SEAT.hip[0] - I.cz * I.S, MK_SEAT.hip[1] - I.hipY * I.S, 0);
+    chPlay(C, 'Idle', 0); C.mixer.update(0.4); C.root.updateMatrixWorld(true);
+    seatPose(C, H, -1);
+    e.T = 4 + e.h * 5; e.t = e.h * e.T;
+  } else {
+    const s = e.s, o = e.k === 'cook' ? 0.2 : 1.75, a = e.k === 'cook' ? 0 : e.off;
+    H.position.set(s.x + s.fx * o + s.ax * a, y, s.z + s.fz * o + s.az * a);
+    H.rotation.y = e.k === 'cook' ? Math.atan2(-s.fz, s.fx) : Math.atan2(s.fz, -s.fx);   // the cook looks out, the customer in
+    chPlay(C, 'Idle', 0); C.mixer.update(0.2 + e.h * 2);
+  }
+  e.C = C; e.H = H; return e;
+}
+function mkDrop() { if (!MKC.ppl) return; for (const e of MKC.ppl.list) { chDispose(e.C); e.H.removeFromParent(); } MKC.ppl = null; }
+function stepManek(dt) {
+  const P = WALK.P, d = Math.hypot(P.x - MKC.x, P.z - MKC.z);
+  if (!MKC.built) { if (d < 800) buildManek(); return; }
+  if (!MKC.meshes) return;
+  if (!MKC.ppl && d < 160 && CHAR.state === 2) MKC.ppl = { list: [], q: mkPlan() };
+  if (MKC.ppl && d > 240) { mkDrop(); if (WALK.av && WALK.av.mkLit) { WALK.av.mkLit = -1; for (const n in WALK.av.mats) WALK.av.mats[n].emissiveIntensity = 0; } return; }
+  if (!MKC.ppl) return;
+  const L = MKC.ppl;
+  for (let n = 0; n < 2 && L.q.length; n++) { const e = mkSpawn(L.q.shift()); if (e) L.list.push(e); }
+  if ((MKC.t -= dt) <= 0 || L.q.length) {   // under the stall lights after dark: everyone in the market shows their colours
+    MKC.t = 0.5; const k = 0.42 * U.uNight.value, inM = (x, z) => MKC.inside(x, z);
+    const lit = (C, v) => { if (!C || C.mkLit === v) return; C.mkLit = v; for (const n in C.mats) { const m = C.mats[n], x = m.userData.mx; m.emissive.copy(x ? (x.uMix.value ? x.uTint.value : x.uRef ? x.uRef.value : m.color) : m.color); m.emissiveIntensity = v; } };
+    for (const e of L.list) lit(e.C, k);
+    if (WALK.av && WALK.av.mats) lit(WALK.av, inM(P.x, P.z) ? k : 0);
+    for (const C of PEDPOOL.list) if (C.ped) lit(C, inM(C.ped.x, C.ped.z) ? k : 0);
+  }
+  pcam.updateMatrixWorld(); _pfm.multiplyMatrices(pcam.projectionMatrix, pcam.matrixWorldInverse); _pfr.setFromProjectionMatrix(_pfm);
+  for (const e of L.list) {
+    _pfs.center.set(e.H.position.x, 0.9, e.H.position.z);
+    const seen = _pfr.intersectsSphere(_pfs) && Math.hypot(e.H.position.x - P.x, e.H.position.z - P.z) < (LITE ? 90 : 160);
+    if (e.H.visible !== seen) e.H.visible = seen;
+    if (!seen) continue;
+    const dd = Math.hypot(e.H.position.x - P.x, e.H.position.z - P.z), near = dd < 45;
+    const lod = e.C.lod === 1 ? (dd < 18 ? 0 : 1) : dd > 22 ? 1 : 0; if (lod !== e.C.lod) { e.C.lod = lod; chVis(e.C); }   // the light copy further off
+    if (e.k === 'eat') {
+      if (!near) continue;
+      e.t = (e.t + dt) % e.T;   // up in 0.6 s, at the mouth 0.8 s, down in 0.6 s, then busy with the plate
+      const t = e.t, ph = t < 0.6 ? t / 0.6 : t < 1.4 ? 1 : t < 2 ? 1 - (t - 1.4) / 0.6 : 0;
+      if (ph > 0 || e.ph > 0) seatPose(e.C, e.H, ph);
+      e.ph = ph;
+    } else if (e.k === 'wait' && near) e.C.mixer.update(dt);
+  }
+}
+// Manek Chowk on the map's go-straight-to list: you arrive at the market's south end, looking up the aisle
+let LOVE_AT = null, MANEK = { spawn: [1394.3, 1302.5], face: [1393.6, 1278] };   // where the I love Amdavad sign stands and the way it reads (players start in front of it)
 async function loveSign(x, z, fx, fz, ux, uz) {
   try {
     const [{ FontLoader }, { TextGeometry }] = await Promise.all([import('three/addons/loaders/FontLoader.js'), import('three/addons/geometries/TextGeometry.js')]);
@@ -6124,7 +6484,7 @@ function stepPeds(dt) {
       else { const f = p.cd / c.L; p.x = c.ax + (c.bx - c.ax) * f; p.z = c.az + (c.bz - c.az) * f; p.y = c.ay + (c.by - c.ay) * f; p.hx = (c.bx - c.ax) / c.L; p.hz = (c.bz - c.az) / c.L; }
     }
     const kk = Math.min(1, dt * 9); p.rx += (p.hx - p.rx) * kk; p.rz += (p.hz - p.rz) * kk; const rl = Math.hypot(p.rx, p.rz) || 1; p.rx /= rl; p.rz /= rl;
-    const f = p.fa, sc = p.skin ? 0 : p.sc * (f >= 1 ? 1 : 0.2 + 0.8 * f * f * (3 - 2 * f));
+    const f = p.fa, sc = p.skin || MKC.busy(p.x, p.z) ? 0 : p.sc * (f >= 1 ? 1 : 0.2 + 0.8 * f * f * (3 - 2 * f));   // (nobody walks through the market's tables)
     putYaw(arr, k, p.x, p.y, p.z, p.rx, p.rz, sc);
   }
   P.cross.length = 0; for (const p of L) if (p.mode === 1 || (p.mode === 0 && p.onRoad)) P.cross.push(p);
@@ -7337,9 +7697,9 @@ function colBuild(x, z) {
     if (!ch.wS || ch.wS.hc !== hasCells) ch.wS = { hc: hasCells, b: bb ? decodeBld(bb[0], bb[1]) : null, c: cc ? decodeBld(cc[0], cc[1]) : null };
     for (const [S, skipBlk] of [[ch.wS.b, !!ch.wS.c], [ch.wS.c, false]]) {
       if (!S) continue;
-      const { n, floors, kind, rc, rl, abs } = S; let rr = 0, pp = 0;
+      const { n, floors, kind, rc, rl, abs } = markBespoke(S, ch.ox, ch.oz); let rr = 0, pp = 0;
       for (let b = 0; b < n; b++) {
-        const skip = skipBlk && kind[b] === 1, H = floors[b] * 3.1 + 0.5;
+        const skip = (skipBlk && kind[b] === 1) || (S.bes && S.bes[b] === 255), H = floors[b] * 3.1 + 0.5;
         for (let k = 0; k < rc[b]; k++) {
           const m = rl[rr++];
           if (!skip) for (let e = 0; e < m; e++) {
@@ -7654,11 +8014,15 @@ async function initAccount() {
   if (!key) return;
   try {
     const fapi = atob(key.split('_')[2]).replace(/\$$/, '');
-    await new Promise((res, rej) => {
-      const s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.setAttribute('data-clerk-publishable-key', key);
-      s.src = `https://${fapi}/npm/@clerk/clerk-js@5/dist/clerk.browser.js`; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    // Clerk's current script-tag setup: the SDK (clerk-js 6) and its UI bundle (@clerk/ui 1, the sign-in and account
+    // screens) both from our Frontend API; Clerk turns away sign-in from older SDKs ("outdated version of Clerk")
+    const load = (src, attrs = {}) => new Promise((res, rej) => {
+      const s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous';
+      for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+      s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s);
     });
-    await window.Clerk.load(); ACC.clerk = window.Clerk; ACC.user = ACC.clerk.user || null;
+    await Promise.all([load(`https://${fapi}/npm/@clerk/ui@1/dist/ui.browser.js`), load(`https://${fapi}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, { 'data-clerk-publishable-key': key })]);
+    await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }); ACC.clerk = window.Clerk; ACC.user = ACC.clerk.user || null;
     ACC.clerk.addListener(({ user }) => { const was = ACC.user; ACC.user = user || null; if (!!was !== !!ACC.user || (was && user && was.id !== user.id)) { ACC.pf = currentProfile(); if (WALK.on) rebuildAvatar(); } walkUI(); });
     walkUI();
   } catch (e) { console.warn('sign-in unavailable', e); }
@@ -8021,7 +8385,7 @@ function stepWalk(dt) {
   if (W.mode === 'walk' && W.inJump && W.av && W.av.mixer && !W.ride) airPose(W.av, clamp((P.y - groundAt(P.x, P.z, P.y)) / 0.45, 0, 1), Math.abs(P.v) > 3);
   if (W.av && W.av.mixer && W.mode !== 'walk' && !W.ride && (W.mode === 'cycle' || (W.rideMesh && W.rideMesh.userData.own))) ridePose(W.av, W.mode, W.crank || 0);
   stepPedPool(dt);
-  gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
+  stepManek(dt); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
   // --- camera
   if (W.panel) { W.yaw = lerpAng(W.yaw, Math.atan2(Math.cos(P.th), Math.sin(P.th)), Math.min(1, dt * 4)); W.pitch = lerp(W.pitch, 0.1, Math.min(1, dt * 4)); }
   else if (!W.ride && performance.now() - W.lookT > (W.mode === 'walk' ? 2500 : 1500) && Math.abs(P.v) > 1.5) W.yaw = lerpAng(W.yaw, Math.atan2(-Math.cos(P.th), -Math.sin(P.th)), Math.min(1, dt * (W.mode === 'walk' ? 1.2 : 2.2)));   // swing in behind, GTA style
@@ -8326,7 +8690,7 @@ function pedPoolRelease() { for (const C of PEDPOOL.list) { if (C.ped) C.ped.ski
 function stepPedPool(dt) {
   if (!PEDS || !PEDS.shown || CHAR.state !== 2) { pedPoolRelease(); return; }
   const F = walkFocus(), near = [];
-  for (const p of PEDS.list) { const d = (p.x - F.x) ** 2 + (p.z - F.z) ** 2; if (d < 3600) near.push([d, p]); }
+  for (const p of PEDS.list) { const d = (p.x - F.x) ** 2 + (p.z - F.z) ** 2; if (d < 3600 && !MKC.busy(p.x, p.z)) near.push([d, p]); }
   near.sort((a, b) => a[0] - b[0]);
   const want = new Set(); let nm = 0, nw = 0;
   for (const [, p] of near) { const w = !p.pants; if (w ? nw < PEDPOOL.women : nm < PEDPOOL.men) { want.add(p); if (w) nw++; else nm++; } }
@@ -8664,7 +9028,7 @@ function busCheck() {   // debug: every leg both ways - fallbacks, tightest turn
   } });
   return out;
 }
-window.AMD = { get FLOWER() { return FLOWER; }, rebuildAvatar, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
+window.AMD = { get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
 requestAnimationFrame(frame);
 boot().catch((e) => {
   console.error(e);
