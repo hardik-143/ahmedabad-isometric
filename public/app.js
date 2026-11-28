@@ -4313,15 +4313,15 @@ function mkFlat(m, col, keepUV) {
 const MKL = Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0));
 // and a warm light that goes with you through it after dark, so you and the people round you are lit by the stalls too
 // (made at start, at zero, so turning it up never rebuilds the shaders; not on phones)
-const MK_LAMP = LITE ? null : new THREE.PointLight(0xffd9a8, 0, 22, 1.2);
+const MK_LAMP = LITE ? null : new THREE.PointLight(0xffd9a8, 0, 26, 1.2);
 if (MK_LAMP) scene.add(MK_LAMP);
-function mkLit(mat, inst) {
+function mkLit(mat, inst, k = 1) {
   return hook(mat, {
     uniforms: { uMkL: { value: MKL } }, fHead: 'uniform vec4 uMkL[16];',
     vBody: inst ? '#ifdef USE_INSTANCING\nvWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#endif' : '',
     fEmissive: `float mkG = 0.0;
       for (int i = 0; i < 16; i++) { vec2 d = vWPos.xz - uMkL[i].xy; mkG += uMkL[i].w * exp(-dot(d, d) / 26.0); }
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.87, 0.7) * (0.3 + 0.95 * min(mkG, 1.3)) * uNight;`,
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.87, 0.7) * (0.22 + 0.55 * min(mkG, 1.2)) * ${k.toFixed(2)} * uNight;`,
   });
 }
 async function buildManek() {
@@ -4374,15 +4374,15 @@ async function buildManek() {
       else for (const zz of [-0.6, 0, 0.6]) { const b = new THREE.CylinderGeometry(0.17, 0.15, 0.3, 12).toNonIndexed(); b.translate(0.8, 1.5, zz); glow.push(paintG(L2W(b), zz ? '#c9c9c9' : '#b5651d')); }
       // a white tube light under the awning
       { const t = new THREE.BoxGeometry(0.05, 0.05, 1.5).toNonIndexed(); t.translate(1.55, 2.42, 0); lit.push(paintG(L2W(t), '#eef6ff')); }
-      MKC.stalls.push({ x, z, fx, fz, ax: p.tx, az: p.tz, kit }); MKL[MKC.stalls.length - 1].set(x + fx * 1.9, z + fz * 1.9, 0, 1);
+      MKC.stalls.push({ x, z, fx, fz, ax: p.tx, az: p.tz, kit, en }); MKL[MKC.stalls.length - 1].set(x + fx * 1.9, z + fz * 1.9, 0, 1);
       PROP_COL.box.push([x + fx * 0.06, z + fz * 0.06, p.tx, p.tz, 1.55, 1.05, 3.3]);
     }
     const atex = new THREE.CanvasTexture(atlas); atex.colorSpace = THREE.SRGBColorSpace; atex.anisotropy = 8; atex.flipY = false;
     const mergeTo = (list, mat) => { if (!list.length) return null; const gg = mergeGeometries(list); const m = new THREE.Mesh(gg, mat); m.castShadow = true; m.receiveShadow = true; return add(m); };
-    mergeTo(plain, mkLit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false));
+    mergeTo(plain, mkLit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), false, 0.45));
     { const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffb35c' }); mat.userData.glow = 0.2; mat.emissiveIntensity = 0.2 * U.uNight.value; NIGHT_GLOW.push(mat); mergeTo(glow, mat); }
     mergeTo(lit, new THREE.MeshBasicMaterial({ vertexColors: true }));
-    { const mat = new THREE.MeshLambertMaterial({ map: atex, emissive: 0xffffff, emissiveMap: atex, emissiveIntensity: 0.35 }); const m = mergeTo(signs.map((s2) => { s2.deleteAttribute('color'); return s2; }), mat); if (m) m.castShadow = false; }
+    { const mat = new THREE.MeshLambertMaterial({ map: atex, emissive: 0xffffff, emissiveMap: atex, emissiveIntensity: 0.22 }); const m = mergeTo(signs.map((s2) => { s2.deleteAttribute('color'); return s2; }), mat); if (m) m.castShadow = false; }
     // ---- seating: rows of tables either side of the aisle, two to four plastic chairs round each, a little askew
     const R = seeded(4243), tabs = [], chairs = [], CH_COL = ['#c0392b', '#c0392b', '#c0392b', '#1f4e8c', '#e8e4dc', '#1e8449'];
     for (const side of [-1, 1]) for (const v of [4.5, 7.5]) for (let u = U0 + 3; u < U1 - 2; u += 3.3) {
@@ -4403,7 +4403,7 @@ async function buildManek() {
       list.forEach(([x, z, a, col], i) => { _p.set(x, y0, z); _e.set(0, -a, 0); _q.setFromEuler(_e); _s.set(1, 1, 1); _m.compose(_p, _q, _s); im.setMatrixAt(i, _m); im.setColorAt(i, c.set(colOf ? colOf(col) : col)); });
       im.castShadow = !LITE; im.receiveShadow = true; im.computeBoundingSphere(); return add(im);
     };
-    inst(mkTableGeo(), mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true), tabs, () => '#e9e6df');
+    inst(mkTableGeo(), mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true, 0.7), tabs, () => '#e9e6df');
     inst(mkChairGeo(), mkLit(new THREE.MeshLambertMaterial({ color: '#ffffff' }), true), chairs);
     // steel plates and glasses on the tables
     {
@@ -4544,7 +4544,7 @@ function stepManek(dt) {
   if (!MKC.ppl && d < 160 && CHAR.state === 2) MKC.ppl = { list: [], q: mkPlan() };
   if (MKC.ppl && d > 240) { mkDrop(); if (MK_LAMP) MK_LAMP.intensity = 0; if (WALK.av && WALK.av.mkLit) { WALK.av.mkLit = -1; for (const n in WALK.av.mats) WALK.av.mats[n].emissiveIntensity = 0; } return; }
   if (!MKC.ppl) return;
-  if (MK_LAMP && MK_LAMP.intensity > 0) MK_LAMP.position.set(P.x, P.y + 3.4, P.z);
+  if (MK_LAMP && MK_LAMP.intensity > 0) MK_LAMP.position.set(pcam.position.x, Math.max(P.y + 3.4, pcam.position.y + 1.2), pcam.position.z);   // over the camera: it lights what you look at
   const L = MKC.ppl;
   for (let n = 0; n < 2 && L.q.length; n++) { const e = mkSpawn(L.q.shift()); if (e) L.list.push(e); }
   if ((MKC.t -= dt) <= 0 || L.q.length) {   // under the stall lights after dark: everyone in the market shows their colours
@@ -4552,7 +4552,7 @@ function stepManek(dt) {
     const lit = (C, v) => { if (!C || C.mkLit === v) return; C.mkLit = v; for (const n in C.mats) { const m = C.mats[n], x = m.userData.mx; m.emissive.copy(x ? (x.uMix.value ? x.uTint.value : x.uRef ? x.uRef.value : m.color) : m.color); m.emissiveIntensity = v; } };
     for (const e of L.list) lit(e.C, k);
     if (WALK.av && WALK.av.mats) lit(WALK.av, inM(P.x, P.z) ? k : 0);
-    if (MK_LAMP) MK_LAMP.intensity = inM(P.x, P.z) ? 9 * U.uNight.value : 0;
+    if (MK_LAMP) MK_LAMP.intensity = inM(P.x, P.z) || inM(pcam.position.x, pcam.position.z) ? 9 * U.uNight.value : 0;
     for (const C of PEDPOOL.list) if (C.ped) lit(C, inM(C.ped.x, C.ped.z) ? k : 0);
   }
   pcam.updateMatrixWorld(); _pfm.multiplyMatrices(pcam.projectionMatrix, pcam.matrixWorldInverse); _pfr.setFromProjectionMatrix(_pfm);
