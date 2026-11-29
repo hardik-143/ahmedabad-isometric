@@ -120,11 +120,6 @@ body.night .lbl.road{color:#f3e7cf;text-shadow:0 0 2px #000,0 0 4px #000}
 #walkHud,#avPanel,#wkTouch,#wkToast{display:none}
 body.walking #walkHud{display:block}
 body.walking #tools,body.walking #search,body.walking #results,body.walking #stats,body.walking #labels,body.walking #help,body.walking #credits,body.walking #walkBtn,body.walking #radarHint{display:none!important}
-#wkTop{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 14px;z-index:20}
-#wkTop .who{font:700 15px 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
-#wkTop .who small{display:block;font:600 11px Barlow,sans-serif;letter-spacing:.12em;color:#ff9a2e}
-#wkTop button,#wkTop a{border:0;background:rgba(255,255,255,.1);color:#fff;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:8px 11px;border-radius:9px;cursor:pointer;text-decoration:none;white-space:nowrap}
-#wkTop button:hover,#wkTop a:hover{background:rgba(255,255,255,.2)} #wkTop #wkExit{background:#fff;color:#111}
 #wkPrompt{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(10,12,16,.78);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 16px;
   font:600 16px Barlow,sans-serif;color:#fff;text-align:center;z-index:20;pointer-events:none}
 #wkPrompt b{color:#ff9a2e} #wkPrompt small{display:block;margin-top:3px;font:600 12px Barlow,sans-serif;opacity:.75;letter-spacing:.04em}
@@ -188,32 +183,51 @@ body.onfoot #radarWrap{cursor:pointer}
 #credits a{color:inherit}
 #stats{left:22px;top:104px;font:600 11px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-shadow:0 1px 2px #000;pointer-events:none;line-height:1.6}
 
-/* big map */
-#bigmap{position:absolute;inset:0;z-index:20;background:rgba(6,8,10,.86);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center}
-#bigmap.show{display:flex}
-#bigmapInner{position:relative;box-shadow:0 20px 60px rgba(0,0,0,.6);border-radius:14px;overflow:hidden;cursor:crosshair}
-#bigmapCanvas{display:block}
-#bigmap.foot{gap:22px}
+/* big map: the whole screen, opened zoomed in round you; the places to go straight to (and Close) in a column on the right */
+#bigmap{position:fixed;inset:0;z-index:40;background:#22262c;display:none;overflow:hidden}
+#bigmap.show{display:block}
+#bigmapInner{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+#bigmapInner.drag{cursor:grabbing}
+#bigmapCanvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#bigmapLabels{position:absolute;inset:0;pointer-events:none}
+#bigmapLabels div{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-family:'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#fff;
+  text-shadow:0 0 2px #000,0 1px 3px #000;white-space:nowrap}
 #bigmapLabels .pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;border:0;cursor:pointer;background:#ff9a2e;color:#1b1206;border-radius:999px;
-  padding:5px 11px 5px 9px;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.06em;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  padding:5px 11px 5px 9px;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.06em;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5);text-transform:none;text-shadow:none}
 #bigmapLabels .pin i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#1b1206;margin-right:6px;vertical-align:1px}
 #bigmapLabels .pin::after{content:'';position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-top-color:#ff9a2e;border-bottom:0}
-#bigmapGo{display:none;flex-direction:column;gap:10px;min-width:200px}
-#bigmap.foot #bigmapGo{display:flex}
-#bigmapGo::before{content:'GO STRAIGHT TO';font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.22em;color:var(--muted)}
-#bigmapGo button{text-align:left;border:1px solid var(--line);background:var(--panel);color:#fff;border-radius:12px;padding:10px 14px;cursor:pointer}
+#bigmapTitle{position:absolute;left:18px;top:14px;font:400 30px/1 'Bebas Neue',sans-serif;letter-spacing:.06em;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#bigmapTitle small{display:block;margin-top:4px;font:600 11px 'Barlow Condensed',sans-serif;letter-spacing:.18em;color:rgba(255,255,255,.7)}
+#bigmapZoom{position:absolute;left:16px;bottom:18px;display:flex;flex-direction:column;gap:8px}
+#bigmapZoom button{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(14,16,20,.78);color:#fff;font:700 24px/1 Barlow,sans-serif;cursor:pointer}
+#bigmapSide{position:absolute;right:0;top:0;bottom:0;width:min(290px,34vw);box-sizing:border-box;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;
+  background:linear-gradient(90deg,rgba(16,18,22,0),rgba(16,18,22,.82) 22%,rgba(16,18,22,.9));pointer-events:none}
+#bigmapSide>*{pointer-events:auto}
+#bigmapClose{align-self:flex-end;display:flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.22);background:rgba(14,16,20,.85);color:#fff;border-radius:999px;
+  padding:8px 14px 8px 12px;font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+#bigmapClose:hover{border-color:#ff9a2e}
+#bigmapGo{display:flex;flex-direction:column;gap:10px;margin-top:auto;margin-bottom:auto}
+#bigmapGo::before{content:'GO STRAIGHT TO';font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.22em;color:rgba(255,255,255,.6)}
+#bigmapGo button{text-align:left;border:1px solid rgba(255,255,255,.14);background:rgba(20,23,28,.92);color:#fff;border-radius:14px;padding:12px 14px;cursor:pointer}
 #bigmapGo button:hover{border-color:#ff9a2e}
-#bigmapGo b{display:block;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.04em}
-#bigmapGo small{display:block;font:600 12px Barlow,sans-serif;color:#ff9a2e;letter-spacing:.04em}
-@media (orientation:portrait){#bigmap.foot{flex-direction:column} #bigmapGo{flex-direction:row;flex-wrap:wrap;justify-content:center} #bigmapGo::before{width:100%;text-align:center}}
+#bigmapGo b{display:block;font:800 21px 'Barlow Condensed',sans-serif;letter-spacing:.04em}
+#bigmapGo small{display:block;font:600 12.5px Barlow,sans-serif;color:#ff9a2e;letter-spacing:.04em}
+#bigmap:not(.foot) #bigmapGo{display:none}
+html.land #bigmapTitle{font-size:22px;top:8px;left:12px} html.land #bigmapTitle small{font-size:9.5px}
+html.land #bigmapSide{width:min(230px,36vw);padding:8px 10px 10px;gap:6px} html.land #bigmapGo{gap:7px} html.land #bigmapGo b{font-size:17px} html.land #bigmapGo button{padding:8px 11px}
+html.land #bigmapClose{padding:6px 12px 6px 10px;font-size:12.5px} html.land #bigmapZoom{left:10px;bottom:10px} html.land #bigmapZoom button{width:38px;height:38px;font-size:20px}
+/* upright: the places sit in a strip along the bottom, Close stays top right */
+@media (orientation:portrait){
+  #bigmapSide{left:0;width:auto;top:auto;padding:10px 10px 14px;background:linear-gradient(180deg,rgba(16,18,22,0),rgba(16,18,22,.88) 30%)}
+  #bigmapClose{position:fixed;right:10px;top:10px}
+  #bigmapGo{flex-direction:row;margin:0} #bigmapGo::before{display:none} #bigmapGo button{flex:1;padding:9px 11px} #bigmapGo b{font-size:16px} #bigmapGo small{font-size:11px}
+  #bigmapZoom{bottom:auto;top:70px;left:10px}
+}
 /* phones sideways (turned by the page or by the phone): compact controls round the edges */
 /* touch: nothing gets selected or called out by a stray long press or double tap */
 html.tap,html.tap *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 html.tap input,html.tap textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html.tap body{touch-action:manipulation}
-html.touch #wkTop{top:6px;padding:3px 3px 3px 10px;gap:5px;border-radius:12px}
-html.touch #wkTop .who{font-size:13px} html.touch #wkTop .who small{font-size:9.5px}
-html.touch #wkTop button,html.touch #wkTop a{padding:6px 8px;font-size:11.5px;border-radius:8px}
 html.land body.walking #radarWrap{left:12px;top:10px;bottom:auto;width:104px;height:104px}
 html.touch #wkJoy{left:34px;bottom:26px;width:132px;height:132px}
 html.touch #wkKnob{left:39px;top:39px;width:54px;height:54px}
@@ -230,9 +244,7 @@ html.land #avPanel{right:8px;top:8px;bottom:8px;transform:none;max-height:none;w
 html.land #avPanel .hd{font-size:18px;margin-bottom:6px} html.land #avPanel input{padding:6px 8px;margin:3px 0 6px;font-size:14px}
 html.land #avPanel .row{margin:5px 0} html.land #avPanel .opt{padding:5px 7px;font-size:12px;margin:0 4px 4px 0} html.land #avPanel .sw{width:22px;height:22px}
 html.touch body.walking #avPanel.show ~ #wkTouch{display:none}
-html.land body:has(#avPanel.show) #wkTop{display:none}
 html.port body.walking #radarWrap{left:10px;top:62px;bottom:auto;width:96px;height:96px}
-html.port #wkTop{max-width:calc(100% - 12px)} html.port #wkTop a{display:none}
 html.port #wkPop{right:12px;top:66px;bottom:auto;font-size:26px}
 html.port #wkBtns #wkAct{right:116px;bottom:34px} html.port #wkBtns #wkRide{right:34px;bottom:118px}
 /* upright phone, avatar panel: a sheet over the lower half, you stand in the upper half */
@@ -240,15 +252,6 @@ html.port #avPanel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:
 html.port #avPanel .hd{font-size:18px;margin-bottom:6px} html.port #avPanel input{padding:6px 8px;margin:3px 0 6px;font-size:14px}
 html.port #avPanel .row{margin:5px 0} html.port #avPanel .opt{padding:5px 7px;font-size:12px;margin:0 4px 4px 0} html.port #avPanel .sw{width:22px;height:22px}
 body:has(#bigmap.show) #wkTouch,body:has(#bigmap.show) #wkPop{display:none!important}
-html.land #bigmap{padding-top:30px}
-html.land #bigmap.foot{flex-direction:row;gap:16px} html.land #bigmapGo{flex-direction:column;flex-wrap:nowrap;min-width:170px}
-html.land #bigmapGo::before{width:auto;text-align:left} html.land #bigmapGo b{font-size:17px} html.land #bigmapGo button{padding:8px 12px}
-html.land #bigmapTitle{top:4px;font-size:22px;white-space:nowrap} html.land #bigmapTitle small{font-size:9px;letter-spacing:.14em}
-#bigmapLabels{position:absolute;inset:0;pointer-events:none}
-#bigmapLabels div{position:absolute;transform:translate(-50%,-50%);font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#fff;
-  text-shadow:0 0 2px #000,0 1px 3px #000;white-space:nowrap}
-#bigmapTitle{position:absolute;top:22px;left:50%;transform:translateX(-50%);font:400 40px 'Bebas Neue',sans-serif;letter-spacing:.06em}
-#bigmapTitle small{display:block;text-align:center;font:600 12px 'Barlow Condensed',sans-serif;letter-spacing:.2em;color:var(--muted)}
 
 /* loader */
 #loader{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -272,6 +275,49 @@ html.land #bigmapTitle{top:4px;font-size:22px;white-space:nowrap} html.land #big
   #credits{display:none} #help{display:none} #where .d{font-size:22px} #timebar{right:12px;bottom:12px} #wxbar{right:12px;bottom:62px} #where{bottom:112px;right:12px} #wkPop{right:14px;bottom:70px;font-size:34px} body.nowx #where{bottom:62px}
   #tools{right:10px} .btn{width:40px;height:40px} #stats{display:none} #radarHint{display:none}
 }
+#gfxLost{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(6,8,12,.9);color:#fff;text-align:center}
+#gfxLost b{display:block;font:400 34px 'Bebas Neue',sans-serif;letter-spacing:.05em} #gfxLost p{max-width:340px;margin:8px auto 18px;font:500 15px/1.45 Barlow,sans-serif;color:rgba(255,255,255,.8)}
+#gfxLost button{padding:12px 26px;border:0;border-radius:12px;background:linear-gradient(180deg,#ff9a2e,#f07d1a);color:#1b1206;font:800 18px 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+/* on foot, top right: your cash (GTA green) and the settings button */
+#wkTR{position:fixed;right:14px;top:12px;display:flex;align-items:center;gap:12px;z-index:21}
+#wkCash{position:relative;font:400 34px/1 'Bebas Neue',sans-serif;letter-spacing:.04em;color:#7ee07e;-webkit-text-stroke:1px #0b2a0b;
+  text-shadow:0 2px 0 #0b2a0b,0 3px 10px rgba(0,0,0,.6);pointer-events:none}
+#wkCash i{position:absolute;right:0;top:100%;font-style:normal;font-size:24px;white-space:nowrap;animation:cashUp 1.5s ease-out forwards}
+#wkCash i.dn{color:#ff8a78;-webkit-text-stroke-color:#3a0d08}
+@keyframes cashUp{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-30px)}}
+#wkGear{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(10,12,16,.62);display:grid;place-items:center;cursor:pointer;padding:0;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#wkGear:hover{border-color:#ff9a2e} #wkGear svg{width:25px;height:25px;fill:#fff}
+html.touch #wkTR{top:8px;right:10px;gap:10px} html.touch #wkCash{font-size:28px} html.touch #wkGear{width:40px;height:40px} html.touch #wkGear svg{width:22px;height:22px}
+html.port body.walking #radarWrap{top:10px}
+/* the settings menu: everything behind it blurred, GTA pause-menu style */
+#setMenu{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(6,8,12,.5);
+  -webkit-backdrop-filter:blur(12px) saturate(.8);backdrop-filter:blur(12px) saturate(.8)}
+#setMenu.show{display:flex}
+#setMenu .sm{width:min(360px,100%);display:flex;flex-direction:column;gap:6px;animation:rotIn .25s ease-out}
+#setMenu .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#setMenu h2{margin:0;font:400 46px/1 'Bebas Neue',sans-serif;letter-spacing:.05em;color:#fff;text-shadow:0 3px 14px rgba(0,0,0,.5)}
+#setMenu .x{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(10,12,16,.6);color:#fff;font-size:18px;cursor:pointer}
+#setMenu .sm>button{display:block;width:100%;text-align:left;border:0;border-left:4px solid transparent;background:rgba(10,12,16,.62);color:#fff;cursor:pointer;
+  padding:12px 16px;border-radius:10px;font:400 28px/1 'Bebas Neue',sans-serif;letter-spacing:.06em;transition:background .15s,border-color .15s}
+#setMenu .sm>button:hover,#setMenu .sm>button:focus-visible{background:rgba(255,154,46,.18);border-left-color:#ff9a2e;outline:none}
+#setMenu .sm>button small{display:block;margin-top:3px;font:600 12px Barlow,sans-serif;letter-spacing:.04em;color:#ff9a2e}
+#setMenu .sm>button[data-a=quit]{color:#ffb3a7}
+html.land #setMenu .sm{gap:4px} html.land #setMenu h2{font-size:34px} html.land #setMenu .hd{margin-bottom:4px} html.land #setMenu .sm>button{padding:8px 14px;font-size:22px}
+/* quit: the title card (Play takes you back where you were) */
+#titleCard{position:fixed;inset:0;z-index:75;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;
+  background:radial-gradient(ellipse at 50% 40%,rgba(40,26,12,.92),rgba(6,8,10,.97) 70%)}
+#titleCard.show{display:flex}
+#titleCard .big{margin:0;font:400 min(12.5vw,140px)/.85 'Bebas Neue',sans-serif;letter-spacing:.03em;color:#fff}
+#titleCard .big .gta{color:#ff9a2e} #titleCard .big b{color:var(--accent);font-weight:400}
+#titleCard .sub{font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.4em;text-transform:uppercase;color:#ffd9a8;margin:10px 0 26px}
+#tcPlay{min-width:220px;padding:14px 26px;border:0;border-radius:14px;cursor:pointer;background:linear-gradient(180deg,#ff9a2e,#f07d1a);color:#1b1206;
+  font:800 22px 'Barlow Condensed',sans-serif;letter-spacing:.16em;text-transform:uppercase;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#titleCard .ig{margin-top:18px;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:#fff;text-decoration:none;opacity:.85}
+#titleCard .pp{font:600 12px Barlow,sans-serif;color:rgba(255,255,255,.5)}
+/* touch: the HIT button between E and JUMP */
+html.touch #wkBtns #wkHit{right:118px;bottom:112px;background:rgba(200,40,30,.6);border-color:rgba(255,255,255,.45)}
+html.port #wkBtns #wkHit{right:116px;bottom:116px}
 /* an upright phone: a popup asks you to turn it sideways (it goes by itself when you do; nothing is forced) */
 #rotPop{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:22px;
   background:rgba(6,8,12,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -376,10 +422,7 @@ html.port #rotPop.on{display:flex}
 
   <div id="walkBtn" class="hud"><svg viewBox="0 0 24 24" width="20" height="20" fill="#1b1206"><circle cx="13" cy="4" r="2.2"/><path d="M10.5 8.5l-3 3.2 1.4 1.3 2.1-2.2.9 3.6-3.2 6.1 1.8.9 3.1-5.9 2.3 2.6V22h2v-5.6l-2.9-3.4-.8-3.2 2 1.6 2.6.4.3-2-2.2-.3-2.9-2.3c-.4-.3-.9-.4-1.4-.3z"/></svg>Explore on foot <kbd>F</kbd></div>
   <div id="walkHud">
-    <div id="wkTop"><div class="who"><span id="wkName">Guest</span><small id="wkMode">On foot</small></div>
-      <button id="wkMap">Map</button><button id="wkAvatar">Avatar</button><button id="wkSign">Sign in</button>
-      <a href="https://www.instagram.com/gta.ahmedabad/" target="_blank" rel="noopener">@gta.ahmedabad</a>
-      <button id="wkExit">Back to map</button></div>
+    <div id="wkTR"><div id="wkCash" title="Your cash"><b>₹0</b></div><button id="wkGear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button></div>
     <div id="wkPrompt" style="display:none"></div>
     <div id="wkHint"></div>
   </div>
@@ -387,7 +430,7 @@ html.port #rotPop.on{display:flex}
   <div id="wkPop"></div>
   <div id="avPanel"></div>
   <div id="wkTouch"><div id="wkJoy"><div id="wkKnob"></div></div>
-    <div id="wkBtns"><button id="wkAct">E</button><button id="wkRide">RIDE</button><button id="wkJump">JUMP</button></div></div>
+    <div id="wkBtns"><button id="wkAct">E</button><button id="wkRide">RIDE</button><button id="wkHit">HIT</button><button id="wkJump">JUMP</button></div></div>
   <div id="wxbar" class="hud">
     <button data-w="clear" class="on">Clear</button><button data-w="clouds">Cloudy</button><button data-w="monsoon">Monsoon</button><button data-w="fog">Fog</button><button data-w="heat">Heatwave</button>
   </div>
@@ -400,7 +443,20 @@ html.port #rotPop.on{display:flex}
   <div id="help" class="hud"><kbd>Drag</kbd> pan · <kbd>Scroll</kbd> zoom · <kbd>Q</kbd><kbd>E</kbd> rotate · <kbd>Right-drag</kbd> free rotate · <kbd>N</kbd> night · <kbd>R</kbd> weather · <kbd>F</kbd> explore on foot · <kbd>M</kbd> map</div>
   <div id="credits" class="hud">People: Quaternius Animated Men &amp; Women (CC0), walk/run motion capture from Mixamo via the three.js Soldier example · Buildings: VEDAS / ISRO-SAC and Google Open Buildings v3 + 2.5D Temporal 2023 (CC BY 4.0, via ramSeraph/indian_buildings) · Roads, parks, central water: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL) · Rivers &amp; lakes: India-WRIS, Swachh Bharat Mission · Rail: Indian Railways (via ramSeraph/indian_transport) · Metro alignments &amp; stations: <a href="https://github.com/croyla/amd-gtfs">amd-gtfs</a> (ODbL; train service is synthetic) · BRTS stops, routes &amp; timetable: Janmarg GTFS (via <a href="https://github.com/str3939/Janmarg-BRTS-Guide">Janmarg-BRTS-Guide</a>); corridors routed on the road graph · Wards: DataMeet · Riverfront channel built from the river outline + SRFDCL design widths · Trees, rooftop tanks, pol façades, taxiway layout &amp; parked aircraft are procedural.</div>
 
-  <div id="bigmap"><div id="bigmapTitle">AHMEDABAD<small>Click anywhere to fly there · Esc to close</small></div><div id="bigmapInner"><canvas id="bigmapCanvas"></canvas><div id="bigmapLabels"></div></div><div id="bigmapGo"></div></div>
+  <div id="bigmap"><div id="bigmapInner"><canvas id="bigmapCanvas"></canvas><div id="bigmapLabels"></div></div><div id="bigmapTitle">AHMEDABAD<small>Tap anywhere to go there</small></div><div id="bigmapZoom"><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button></div><div id="bigmapSide"><button id="bigmapClose" type="button" aria-label="Close the map">✕ <span>Close</span></button><div id="bigmapGo"></div></div></div>
+
+  <div id="setMenu" role="dialog" aria-modal="true" aria-labelledby="setT"><div class="sm">
+    <div class="hd"><h2 id="setT">Paused</h2><button class="x" type="button" aria-label="Close the menu">✕</button></div>
+    <button type="button" data-a="resume">Resume</button>
+    <button type="button" data-a="avatar">Change avatar</button>
+    <button type="button" data-a="profile"><span>Sign in</span><small>Keep your look and your cash</small></button>
+    <button type="button" data-a="map">Map</button>
+    <button type="button" data-a="quit">Quit</button>
+  </div></div>
+  <div id="titleCard"><h1 class="big"><span class="gta">GTA</span> AHMEDA<b>BAD</b></h1><div class="sub">Amdavad in 3D · Free in your browser</div>
+    <button id="tcPlay" type="button">Play</button>
+    <a class="ig" href="https://www.instagram.com/gta.ahmedabad/" target="_blank" rel="noopener">Follow @gta.ahmedabad</a>
+    <a class="pp" href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></div>
 
   <div id="loader">
     <h1 class="big"><span class="gta">GTA</span> AHMEDA<b>BAD</b></h1>

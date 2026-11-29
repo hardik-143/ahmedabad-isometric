@@ -119,6 +119,12 @@ async function fetchBin(name, total, onProgress) {
   return bytes.buffer;
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
+// compile the shaders an object will need without stopping the game (the GPU builds them in the background where it can;
+// otherwise once, here, rather than in the middle of a frame); never waits more than ms
+function warmUp(obj, ms = 15000) {
+  if (!renderer.compileAsync) return Promise.resolve();
+  return Promise.race([renderer.compileAsync(obj, pcam, scene).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+}
 const B64 = new Uint8Array(256).fill(255);
 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => (B64[c.charCodeAt(0)] = i));
 function b64decode(src) {
@@ -149,6 +155,13 @@ renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// a phone that runs out of graphics memory loses the WebGL context: say so plainly, with a way back in
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if ($('gfxLost')) return;
+  const d = document.createElement('div'); d.id = 'gfxLost';
+  d.innerHTML = '<div><b>The graphics stopped</b><p>Your phone ran short of memory. Close a few other apps or tabs, then start again: your look and cash are saved.</p><button type="button">Start again</button></div>';
+  d.querySelector('button').onclick = () => location.reload(); document.body.appendChild(d);
+}, false);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c9d8e6');
@@ -955,11 +968,27 @@ function buildingMeshes(S, ox, oz, filter, noWindows, out, canvasCtx, b0 = 0, b1
 const MS = 16; // metres per map pixel
 let mapCanvas, mapCtx, MB;
 function mapXY(x, z) { return [(x - MB.minX) / MS, (z - MB.minZ) / MS]; }
+// the big map, opened zoomed in, needs a sharper copy: everything drawn on the map is drawn on both at once (the copy at
+// 8 m a pixel, 10.7 on phones), the 16 m one stays for the radar
+const MAP_HI = LITE ? 1 : 2;
+let mapHi = null;
 function initMapCanvas() {
   MB = META.bounds;
   mapCanvas = document.createElement('canvas');
   mapCanvas.width = Math.ceil((MB.maxX - MB.minX) / MS); mapCanvas.height = Math.ceil((MB.maxZ - MB.minZ) / MS);
-  mapCtx = mapCanvas.getContext('2d');
+  const lo = mapCanvas.getContext('2d');
+  mapHi = MAP_HI > 1 ? document.createElement('canvas') : null;
+  if (mapHi) { mapHi.width = Math.ceil(mapCanvas.width * MAP_HI); mapHi.height = Math.ceil(mapCanvas.height * MAP_HI); }
+  const hc = mapHi && mapHi.getContext('2d');
+  if (!hc) { mapHi = null; mapCtx = lo; }
+  else {
+    hc.setTransform(MAP_HI, 0, 0, MAP_HI, 0, 0);
+    const fn = {};
+    mapCtx = new Proxy(lo, {
+      get(t, k) { const v = t[k]; if (typeof v !== 'function') return v; return fn[k] || (fn[k] = function (...a) { while (a.length && a[a.length - 1] === undefined) a.pop(); hc[k](...a); return lo[k](...a); }); },
+      set(t, k, v) { t[k] = v; hc[k] = v; return true; },
+    });
+  }
   mapCtx.fillStyle = '#353a42'; mapCtx.fillRect(0, 0, mapCanvas.width, mapCanvas.height);
 }
 function drawFootprint(ctx, abs, r0, r1, rl, p0, ox, oz) {
@@ -2613,16 +2642,19 @@ function buildTrees(ch) {
   const r = new Reader(tb[0], tb[1]); const n = r.u32();
   const X = r.arr(Int16Array, n), Z = r.arr(Int16Array, n), SC = r.arr(Uint8Array, n), VR = r.arr(Uint8Array, n);
   const im = new THREE.InstancedMesh(treeGeo, treeMat, n), tc = (ch.tcol = new Float32Array(n * 4));   // trunks: x, z, radius, height
+  const slot = new Uint32Array(n); for (let i = 0; i < n; i++) slot[i] = i;
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(hash1(i * 7.13 + ch.cx * 3 + ch.cy * 5) * (i + 1)); const t = slot[i]; slot[i] = slot[j]; slot[j] = t; }
+  im.userData.n = n; ch.treeIm = im;
   for (let i = 0; i < n; i++) {
     const s = SC[i] / 64, vr = VR[i];
     _p.set(X[i] * 0.1, 0, Z[i] * 0.1);
     _e.set(0, hash1(i + ch.cx * 131 + ch.cy * 977) * 6.283, 0); _q.setFromEuler(_e);
     if (vr === 4) _s.set(s * 0.55, s * 1.5, s * 0.55); else _s.set(s, s * (0.9 + 0.2 * hash1(i * 3)), s);
     if (CLEAR_AREAS.length && CLEAR_AREAS.some((o) => o.inside(ch.ox + _p.x, ch.oz + _p.z))) _s.set(0, 0, 0);   // no trees in an open square
-    _m.compose(_p, _q, _s); im.setMatrixAt(i, _m);
+    _m.compose(_p, _q, _s); im.setMatrixAt(slot[i], _m);
     tc[i * 4] = ch.ox + _p.x; tc[i * 4 + 1] = ch.oz + _p.z; tc[i * 4 + 2] = 0.3 * _s.x + 0.04; tc[i * 4 + 3] = 3.4 * _s.y;
     const c = TREE_COLS[vr]; const j = 0.88 + 0.22 * hash1(i * 17 + 3);
-    im.setColorAt(i, _tmpC.setRGB(c.r * j, c.g * j, c.b * j));
+    im.setColorAt(slot[i], _tmpC.setRGB(c.r * j, c.g * j, c.b * j));
   }
   im.position.set(ch.ox, 0, ch.oz); im.castShadow = true; im.receiveShadow = true; im.renderOrder = 10;
   im.computeBoundingSphere();
@@ -2879,7 +2911,7 @@ function fitShadow(Q) {
     _lc.set(x, y, z).applyMatrix4(inv);
     x0 = Math.min(x0, _lc.x); x1 = Math.max(x1, _lc.x); y0 = Math.min(y0, _lc.y); y1 = Math.max(y1, _lc.y); z0 = Math.min(z0, _lc.z); z1 = Math.max(z1, _lc.z);
   }
-  const pad = 60; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+  const pad = LITE && WALK.on ? 25 : 60; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
   const texel = Math.max(x1 - x0, y1 - y0) / SHADOW_SIZE;
   x0 = Math.floor(x0 / texel) * texel; x1 = Math.ceil(x1 / texel) * texel; y0 = Math.floor(y0 / texel) * texel; y1 = Math.ceil(y1 / texel) * texel;
   sc.left = x0; sc.right = x1; sc.bottom = y0; sc.top = y1; sc.near = Math.max(1, -z1 - 400); sc.far = -z0 + 400;
@@ -3054,40 +3086,85 @@ function drawRadar(Q) {
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.45)'); rctx.fillStyle = g; rctx.fillRect(0, 0, R, R);
 }
 const bigmap = $('bigmap'), bmc = $('bigmapCanvas'), bml = $('bigmapLabels');
-function openBigMap() {
-  if (CFG.start && !WALK.on) return;
-  const foot = WALK.on, W = VW() * (foot && VW() > VH() ? 0.62 : 0.86), H = VH() * (foot ? (VH() < 560 ? 0.8 : 0.74) : 0.80);
-  const sc = Math.min(W / mapCanvas.width, H / mapCanvas.height);
-  bmc.width = Math.round(mapCanvas.width * sc * (devicePixelRatio || 1)); bmc.height = Math.round(mapCanvas.height * sc * (devicePixelRatio || 1));
-  bmc.style.width = mapCanvas.width * sc + 'px'; bmc.style.height = mapCanvas.height * sc + 'px';
-  const c = bmc.getContext('2d'); c.imageSmoothingQuality = 'high';
-  c.drawImage(mapCanvas, 0, 0, bmc.width, bmc.height);
-  const k = bmc.width / mapCanvas.width;
-  const dpr = devicePixelRatio || 1;
+// The big map fills the screen and opens zoomed in round you (about 4 km across); drag to move, scroll / pinch / +- to
+// zoom. District names shrink as you zoom out and the ones that would overlap are left out. On foot: tap anywhere to go
+// there, or pick a place in the column on the right; from the air: tap to fly there.
+const BM = { s: 0.1, cx: 0, cz: 0, raf: 0 };
+function bmArea() {   // the free part of the screen (left of the column, or above the strip when upright): [w, h, sideW, stripH]
+  const W = bigmap.clientWidth || VW(), H = bigmap.clientHeight || VH(), side = $('bigmapSide'), port = H > W;
+  const sw = !port && side ? side.offsetWidth * 0.8 : 0, sh = port && side ? side.offsetHeight : 0;
+  return [W - sw, H - sh, sw, sh];
+}
+function bmLimits() { const [w, h] = bmArea(), fit = Math.min(w / (MB.maxX - MB.minX), h / (MB.maxZ - MB.minZ)); return [fit * 0.9, 0.3]; }
+function bmClamp() {
+  const [lo, hi] = bmLimits(); BM.s = clamp(BM.s, lo, hi);
+  BM.cx = clamp(BM.cx, MB.minX, MB.maxX); BM.cz = clamp(BM.cz, MB.minZ, MB.maxZ);
+}
+// screen (css px) <-> world: the view centre sits in the middle of the free area
+function bmToScreen(x, z) { const [w, h] = bmArea(); return [w / 2 + (x - BM.cx) * BM.s, h / 2 + (z - BM.cz) * BM.s]; }
+function bmToWorld(px, py) { const [w, h] = bmArea(); return [BM.cx + (px - w / 2) / BM.s, BM.cz + (py - h / 2) / BM.s]; }
+function bmRedraw() { if (!BM.raf) BM.raf = requestAnimationFrame(() => { BM.raf = 0; bmDraw(); }); }
+function bmDraw() {
+  if (!bigmap.classList.contains('show')) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2.5), W = bigmap.clientWidth, H = bigmap.clientHeight;
+  if (bmc.width !== Math.round(W * dpr) || bmc.height !== Math.round(H * dpr)) { bmc.width = Math.round(W * dpr); bmc.height = Math.round(H * dpr); }
+  const c = bmc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#2a2e35'; c.fillRect(0, 0, bmc.width, bmc.height);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  // the part of the map image on screen (clipped to the image: some browsers draw nothing for a source rect beyond it)
+  const src = mapHi || mapCanvas, k = src.width / mapCanvas.width, [x0, z0] = bmToWorld(0, 0), [x1, z1] = bmToWorld(W, H);
+  let sx0 = (x0 - MB.minX) / MS * k, sz0 = (z0 - MB.minZ) / MS * k, sx1 = (x1 - MB.minX) / MS * k, sz1 = (z1 - MB.minZ) / MS * k;
+  const fx = (v) => (v / k * MS + MB.minX), fz = (v) => (v / k * MS + MB.minZ);
+  const cx0 = clamp(sx0, 0, src.width), cz0 = clamp(sz0, 0, src.height), cx1 = clamp(sx1, 0, src.width), cz1 = clamp(sz1, 0, src.height);
+  if (cx1 > cx0 && cz1 > cz0) {
+    const [dx0, dy0] = bmToScreen(fx(cx0), fz(cz0)), [dx1, dy1] = bmToScreen(fx(cx1), fz(cz1));
+    c.drawImage(src, cx0, cz0, cx1 - cx0, cz1 - cz0, dx0 * dpr, dy0 * dpr, (dx1 - dx0) * dpr, (dy1 - dy0) * dpr);
+  }
+  const foot = WALK.on;
   if (foot) {   // you: an arrow the way you face
-    const P = WALK.P, [a, b] = mapXY(P.x, P.z), r = 9 * dpr;
-    c.save(); c.translate(a * k, b * k); c.beginPath(); c.arc(0, 0, r * 1.9, 0, Math.PI * 2); c.fillStyle = 'rgba(255,157,46,.25)'; c.fill();
+    const P = WALK.P, [a, b] = bmToScreen(P.x, P.z), r = 9 * dpr;
+    c.save(); c.translate(a * dpr, b * dpr); c.beginPath(); c.arc(0, 0, r * 1.9, 0, Math.PI * 2); c.fillStyle = 'rgba(255,157,46,.25)'; c.fill();
     c.rotate(Math.atan2(Math.sin(P.th), Math.cos(P.th)) + Math.PI / 2); c.beginPath(); c.moveTo(0, -r * 1.3); c.lineTo(r, r); c.lineTo(0, r * 0.45); c.lineTo(-r, r); c.closePath();
     c.fillStyle = '#ff9d2e'; c.fill(); c.lineWidth = 2 * dpr; c.strokeStyle = '#1b1206'; c.stroke(); c.restore();
-  } else {   // current view
-    const Q = visibleQuad(); c.beginPath(); Q.forEach(([x, z], i) => { const [a, b] = mapXY(x, z); i ? c.lineTo(a * k, b * k) : c.moveTo(a * k, b * k); }); c.closePath();
+  } else {   // what the camera sees now
+    const Q = visibleQuad(); c.beginPath(); Q.forEach(([x, z], i) => { const [a, b] = bmToScreen(x, z); i ? c.lineTo(a * dpr, b * dpr) : c.moveTo(a * dpr, b * dpr); }); c.closePath();
     c.lineWidth = 2 * dpr; c.strokeStyle = '#ff9d2e'; c.stroke(); c.fillStyle = 'rgba(255,157,46,.15)'; c.fill();
   }
+  // district names: smaller the further out you zoom (9 px for the whole city, 15 px close in); bigger districts first,
+  // and a name that would overlap one already placed (or the pins) is left out
   bml.innerHTML = '';
-  for (const w of [...META.wards, ...EXTRA_AREAS]) {
-    const [a, b] = mapXY(w.x, w.z); const d = document.createElement('div'); d.textContent = w.name;
-    d.style.left = a * sc + 'px'; d.style.top = b * sc + 'px'; bml.appendChild(d);
+  const fs = clamp(11 + 2.2 * Math.log2(BM.s / 0.05), 9, 15), boxes = [];
+  const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  if (foot) for (const T of travelPlaces()) {
+    const [a, b] = bmToScreen(T.x, T.z), d = document.createElement('button'); d.className = 'pin'; d.innerHTML = `<i></i>${T.name}`;
+    d.style.left = a + 'px'; d.style.top = b + 'px'; d.onclick = (e) => { e.stopPropagation(); bmClose(); travelTo(T); };
+    bml.appendChild(d); const w = T.name.length * 8 + 34; boxes.push([a - w / 2, b - 34, a + w / 2, b + 4]);
   }
-  if (foot) for (const T of travelPlaces()) {   // the places you can go straight to
-    const [a, b] = mapXY(T.x, T.z), d = document.createElement('button'); d.className = 'pin'; d.innerHTML = `<i></i>${T.name}`;
-    d.style.left = a * sc + 'px'; d.style.top = b * sc + 'px'; d.onclick = (e) => { e.stopPropagation(); bigmap.classList.remove('show'); travelTo(T); };
+  const names = [...META.wards.map((w) => [w, w.area || 0]), ...EXTRA_AREAS.map((w) => [w, 0])].sort((p, q) => q[1] - p[1]);
+  for (const [w] of names) {
+    const [a, b] = bmToScreen(w.x, w.z); if (a < -60 || b < -20 || a > W + 60 || b > H + 20) continue;
+    const hw = (w.name.length * fs * 0.62 + w.name.length * fs * 0.12) / 2 + 3, hh = fs * 0.7, box = [a - hw, b - hh, a + hw, b + hh];
+    if (hit(box)) continue; boxes.push(box);
+    const d = document.createElement('div'); d.textContent = w.name; d.style.left = a + 'px'; d.style.top = b + 'px'; d.style.fontSize = fs.toFixed(1) + 'px';
     bml.appendChild(d);
   }
-  const G = $('bigmapGo'); G.innerHTML = '';
-  if (foot) for (const T of travelPlaces()) { const b = document.createElement('button'); b.innerHTML = `<b>${T.name}</b><small>${T.sub}</small>`; b.onclick = () => { bigmap.classList.remove('show'); travelTo(T); }; G.appendChild(b); }
+}
+function openBigMap() {
+  if (CFG.start && !WALK.on) return;
+  const foot = WALK.on, F = foot ? walkFocus() : { x: view.tx, z: view.tz };
   bigmap.classList.toggle('foot', foot);
-  $('bigmapTitle').querySelector('small').textContent = foot ? 'Tap anywhere to go there · or pick a place · Esc to close' : 'Click anywhere to fly there · Esc to close';
-  bmc._sc = sc; bigmap.classList.add('show');
+  $('bigmapTitle').querySelector('small').textContent = foot ? 'Tap anywhere to go there · drag to move · pinch to zoom' : 'Tap anywhere to fly there · drag to move';
+  const G = $('bigmapGo'); G.innerHTML = '';
+  if (foot) for (const T of travelPlaces()) { const b = document.createElement('button'); b.innerHTML = `<b>${T.name}</b><small>${T.sub}</small>`; b.onclick = () => { bmClose(); travelTo(T); }; G.appendChild(b); }
+  bigmap.classList.add('show');
+  if (document.pointerLockElement) document.exitPointerLock();
+  const [w] = bmArea(); BM.cx = F.x; BM.cz = F.z; BM.s = w / 4000; bmClamp(); bmDraw();
+}
+function bmClose() { bigmap.classList.remove('show'); }
+function bmZoom(f, px, py) {   // zoom by f about a screen point (css px), keeping the world point under it in place
+  const [wx, wz] = px == null ? [BM.cx, BM.cz] : bmToWorld(px, py);
+  BM.s *= f; bmClamp();
+  if (px != null) { const [ax, az] = bmToWorld(px, py); BM.cx += wx - ax; BM.cz += wz - az; bmClamp(); }
+  bmRedraw();
 }
 // ---- going somewhere on foot: the places made to visit, or anywhere you tap on the map (the footpath of the nearest road)
 function travelPlaces() {
@@ -3107,13 +3184,42 @@ function travelTo(T) {
   W.holder.visible = true; W.spawnFix = T.face ? 0 : 6; WCOL.stale = true; dirty = true;
   walkUI(); hudPop(T.name || 'Amdavad', 'area'); toast(T.name ? `Welcome to ${T.name}` : 'Loading the streets round you…');
 }
-bmc.addEventListener('click', (e) => {
-  const r = bmc.getBoundingClientRect(); const sc = bmc._sc;
-  const x = (e.clientX - r.left) / sc * MS + MB.minX, z = (e.clientY - r.top) / sc * MS + MB.minZ;
-  bigmap.classList.remove('show');
-  if (WALK.on) { const b = META.bounds; travelTo({ x: clamp(x, b.minX + 300, b.maxX - 300), z: clamp(z, b.minZ + 300, b.maxZ - 300) }); } else flyTo(x, z, 1.4);
-});
-bigmap.addEventListener('click', (e) => { if (e.target === bigmap) bigmap.classList.remove('show'); });
+// drag to move, two fingers to pinch, the wheel to zoom; a tap (no drag) goes / flies there
+{
+  const inner = $('bigmapInner'), pts = new Map(); let tap = null, pinch = null;
+  inner.addEventListener('pointerdown', (e) => {
+    inner.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+    else { tap = null; const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: BM.s }; }
+  });
+  inner.addEventListener('pointermove', (e) => {
+    const was = pts.get(e.pointerId); if (!was) return;
+    const now = [e.clientX, e.clientY]; pts.set(e.pointerId, now);
+    if (pts.size === 2 && pinch) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = bigmap.getBoundingClientRect();
+      const mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top;
+      bmZoom(pinch.s * d / pinch.d / BM.s, mx, my);
+      return;
+    }
+    if (tap && Math.hypot(now[0] - tap.x, now[1] - tap.y) > 6) { tap.moved = true; inner.classList.add('drag'); }
+    if (tap && tap.moved) { BM.cx -= (now[0] - was[0]) / BM.s; BM.cz -= (now[1] - was[1]) / BM.s; bmClamp(); bmRedraw(); }
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); inner.classList.remove('drag');
+    if (pts.size < 2) pinch = null;
+    if (tap && !tap.moved && pts.size === 0 && performance.now() - tap.t < 600 && e.type === 'pointerup') {
+      const r = bigmap.getBoundingClientRect(), [x, z] = bmToWorld(e.clientX - r.left, e.clientY - r.top);
+      bmClose();
+      if (WALK.on) { const b = META.bounds; travelTo({ x: clamp(x, b.minX + 300, b.maxX - 300), z: clamp(z, b.minZ + 300, b.maxZ - 300) }); } else flyTo(x, z, 1.4);
+    }
+    if (pts.size === 0) tap = null;
+  };
+  inner.addEventListener('pointerup', up); inner.addEventListener('pointercancel', up);
+  inner.addEventListener('wheel', (e) => { e.preventDefault(); const r = bigmap.getBoundingClientRect(); bmZoom(Math.exp(-clamp(e.deltaY, -150, 150) * 0.0025), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  for (const b of document.querySelectorAll('#bigmapZoom button')) b.onclick = (e) => { e.stopPropagation(); bmZoom(b.dataset.z === 'in' ? 1.6 : 1 / 1.6); };
+  $('bigmapClose').onclick = (e) => { e.stopPropagation(); bmClose(); };
+  addEventListener('resize', () => { if (bigmap.classList.contains('show')) { bmClamp(); bmRedraw(); } });
+}
 $('radarWrap').addEventListener('click', openBigMap);
 $('bMap').addEventListener('click', openBigMap);
 
@@ -4049,8 +4155,8 @@ function gardenSwish(k) {
   s.connect(f); f.connect(h); h.connect(g); g.connect(c.destination); s.start(t, Math.random() * 0.3, dur + 0.05);
 }
 
-// The riverfront flower garden: beds, lawn and a paved walk on the land between the railing walkway and the road, along the
-// whole bank inside the playable area (on a map build with no zone, the same stretch), through the tree parks too. A 2 m grid in the frame of the sign
+// The riverfront flower garden: beds, lawn and a paved walk on the land between the railing walkway and the road, on either
+// side of the food court only (the Flower Park mid-riverfront has its own beds). A 2 m grid in the frame of the sign
 // (s along the bank, d inland), the walk at a set distance from the railing so it follows the river round its bends.
 const GARDEN_AREA = [{ x: -110, z: 930, r: 420 }, { x: -165, z: 1300, x1: -140, z1: 1780, r: 110 }, { x: 60, z: 2000, r: 330 }];
 function riverGarden(x, z, nx, nz, onRoad, nearWall, inst) {
@@ -4066,6 +4172,9 @@ function riverGarden(x, z, nx, nz, onRoad, nearWall, inst) {
   // the stretch of the area's bank: s from the sign, scanned 2 m at a time
   let s0 = Infinity, s1 = -Infinity;
   for (const Q of parts) for (const [qx, qz] of [[Q.ax, Q.az], [Q.bx, Q.bz]]) { const s = (qx - x) * ax + (qz - z) * az; s0 = Math.min(s0, s - Q.r); s1 = Math.max(s1, s + Q.r); }
+  // only beside the food court: about 55 m of beds either side of the sign and the stalls (the Flower Park keeps its own beds);
+  // the rest of the bank stays plain ground
+  s0 = Math.max(s0, -72); s1 = Math.min(s1, 100);
   s0 = Math.floor(s0 / T) * T; s1 = Math.ceil(s1 / T) * T;
   const walkD = (s) => 9.6 + Math.sin(s / 11) * 1.5, isCross = (cs) => { const m = ((cs - 8) % 16 + 16) % 16; return m < 1.1 || m > 14.9; };
   const cols = [];
@@ -4079,6 +4188,7 @@ function riverGarden(x, z, nx, nz, onRoad, nearWall, inst) {
       const q = nearWall(px, pz);
       if (q.nx * nx + q.nz * nz < 0.5 || (px - q.x) * q.nx + (pz - q.z) * q.nz < 0) continue;   // this bank, the land side
       if (q.d < 6.2) continue;                                                         // the railing walkway stays clear
+      if (q.d > 52) { if (land) break; continue; }                                     // no further inland than the riverfront road
       if (onRoad(px, pz)) { if (land) break; continue; }                               // the garden ends at the road
       land = true;
       if (underDeck(px, pz, 1.5) || nearPier(px, pz, 1.6) || inAtal(px, pz)) continue;
@@ -4314,8 +4424,7 @@ function mkFlat(m, col, keepUV) {
 const MKL = Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0));
 // and a warm light that goes with you through it after dark, so you and the people round you are lit by the stalls too
 // (made at start, at zero, so turning it up never rebuilds the shaders; not on phones)
-const MK_LAMP = LITE ? null : new THREE.PointLight(0xffd9a8, 0, 26, 1.2);
-if (MK_LAMP) scene.add(MK_LAMP);
+const MK_LAMP = null;   // (was a point light over the camera: every lit material in the city paid for it; people now light themselves, chNightLit)
 function mkLit(mat, inst, k = 1) {
   return hook(mat, {
     uniforms: { uMkL: { value: MKL } }, fHead: 'uniform vec4 uMkL[16];',
@@ -4332,7 +4441,8 @@ async function buildManek() {
     const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
     const [g] = await Promise.all([L.loadAsync('models/riverfront.glb'), document.fonts.load('800 80px "Noto Sans Gujarati"').catch(() => {})]);
     const { at, U0, U1, HW } = MKC, out = [], y0 = 0.025;
-    const add = (o, ro = 10) => { o.renderOrder = ro; o.traverse((m) => { if (m.isMesh) m.renderOrder = ro; }); group.ground.add(o); out.push(o); return o; };
+    const MG = new THREE.Group(); MG.visible = false; group.ground.add(MG);   // hidden until its shaders are ready
+    const add = (o, ro = 10) => { o.renderOrder = ro; o.traverse((m) => { if (m.isMesh) m.renderOrder = ro; }); MG.add(o); out.push(o); return o; };
     // ---- the floor: a ribbon down the street, u metres along by v across
     {
       const pos = [], uvs = [], idx = []; let k = 0;
@@ -4455,6 +4565,7 @@ async function buildManek() {
         for (const s2 of [-1, 1]) { const pl2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 5.4, 6), pole); pl2.position.set(p.x + p.nx * (w / 2 + 0.05) * s2, y0 + 2.7, p.z + p.nz * (w / 2 + 0.05) * s2); pl2.castShadow = true; add(pl2); PROP_COL.circ.push([pl2.position.x, pl2.position.z, 0.12, 5.4]); }
       }
     }
+    await warmUp(MG); MG.visible = true;
     MKC.meshes = out; WCOL.stale = true; dirty = true;
   } catch (e) { console.warn('manek', e); }
 }
@@ -4512,9 +4623,9 @@ function seatPose(C, H, ph) {
   arm('R', T, ph < 0.2);
 }
 function mkPlan() {   // who goes where: seats for the diners, a cook in each stall, people at some counters
-  const R = seeded(911), nD = LITE ? 9 : 18, nC = LITE ? 3 : 6, nV = LITE ? 4 : 9, q = [];
+  const R = seeded(911), nD = LITE ? 7 : 18, nC = LITE ? 3 : 6, nV = LITE ? 4 : 9, q = [];
   const seats = MKC.seats.map((s, i) => [hash1(i * 7 + 3), s]).sort((a, b) => a[0] - b[0]).slice(0, nD).map((e) => e[1]);
-  for (const s of seats) q.push({ k: 'eat', s, h: R(), f: R() < 0.45 });
+  for (const s of seats) { s.used = true; q.push({ k: 'eat', s, h: R(), f: R() < 0.45 }); }
   const st = MKC.stalls.map((s, i) => [hash1(i * 13 + 5), s]).sort((a, b) => a[0] - b[0]);
   for (const [, s] of st.slice(0, nV)) q.push({ k: 'cook', s, h: R(), f: R() < 0.2 });
   for (const [, s] of st.slice(0, nC)) q.push({ k: 'wait', s, h: R(), f: R() < 0.45, off: (R() - 0.5) * 1.6 });
@@ -4549,14 +4660,6 @@ function stepManek(dt) {
   if (MK_LAMP && MK_LAMP.intensity > 0) MK_LAMP.position.set(pcam.position.x, Math.max(P.y + 3.4, pcam.position.y + 1.2), pcam.position.z);   // over the camera: it lights what you look at
   const L = MKC.ppl;
   for (let n = 0; n < 2 && L.q.length; n++) { const e = mkSpawn(L.q.shift()); if (e) L.list.push(e); }
-  if ((MKC.t -= dt) <= 0 || L.q.length) {   // under the stall lights after dark: everyone in the market shows their colours
-    MKC.t = 0.5; const k = 0.42 * U.uNight.value, inM = (x, z) => MKC.inside(x, z);
-    const lit = (C, v) => { if (!C || C.mkLit === v) return; C.mkLit = v; for (const n in C.mats) { const m = C.mats[n], x = m.userData.mx; m.emissive.copy(x ? (x.uMix.value ? x.uTint.value : x.uRef ? x.uRef.value : m.color) : m.color); m.emissiveIntensity = v; } };
-    for (const e of L.list) lit(e.C, k);
-    if (WALK.av && WALK.av.mats) lit(WALK.av, inM(P.x, P.z) ? k : 0);
-    if (MK_LAMP) MK_LAMP.intensity = inM(P.x, P.z) || inM(pcam.position.x, pcam.position.z) ? 9 * U.uNight.value : 0;
-    for (const C of PEDPOOL.list) if (C.ped) lit(C, inM(C.ped.x, C.ped.z) ? k : 0);
-  }
   pcam.updateMatrixWorld(); _pfm.multiplyMatrices(pcam.projectionMatrix, pcam.matrixWorldInverse); _pfr.setFromProjectionMatrix(_pfm);
   for (const e of L.list) {
     _pfs.center.set(e.H.position.x, 0.9, e.H.position.z);
@@ -4573,6 +4676,260 @@ function stepManek(dt) {
       e.ph = ph;
     } else if (e.k === 'wait' && near) e.C.mixer.update(dt);
   }
+}
+
+// ================================================================ the streets, GTA style: fists, a wallet, food to buy
+// Punch people (a click once the mouse is captured, or HIT on a phone) or run them down: a cycle knocks them over and they
+// get back up; a scooter or an auto kills. The dead drop, lie a while and fade; a note (₹100 / ₹200 / ₹500) floats over
+// them: walk over it to pick it up. Spend it at Manek Chowk: E at a stall buys a plate, carry it to a free chair, E to
+// sit and eat. Cash is kept with your look (this device, or your account when signed in).
+const CASH = [], CASH_AMT = [100, 100, 100, 200, 200, 500];
+const MK_PRICE = { 'GHOTALA DOSA': 150, 'PINEAPPLE ICE CREAM': 80, 'BUTTER PAV BHAJI': 140, 'CHOCOLATE CHEESE SANDWICH': 120, 'GHUGHRA SANDWICH': 100, 'MATKA KULFI': 60,
+  'PINEAPPLE CHEESE SANDWICH': 120, 'PANI PURI': 40, 'GWALIA DOSA': 130, 'CHEESE PIZZA': 180, 'JAMUN SHOTS': 50, 'GOLA': 50, 'PAAN': 30, 'MUKHWAS': 20 };
+const HURT_LINES = ['Aaah! Bachao!', 'Arre, maaro nahi!', 'Police! Police!', 'Kem maare chhe?!', 'Help!', 'Aa shu kare chhe?!'];
+const UP_LINES = ['Pagal chhe ke shu?!', 'Dhyaan thi chalavo!', 'Arre, cycle jo ne!', 'Oye! Aankh nathi?'];
+const pickLine = (L) => L[(Math.random() * L.length) | 0];
+const titleCase = (t) => t.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+const fmtINR = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+function cashNow() { return (ACC.pf && ACC.pf.cash) || 0; }
+function addCash(n) {
+  if (!ACC.pf || !n) return;
+  ACC.pf.cash = Math.max(0, cashNow() + n); saveProfile(); cashHud(n);
+  if (n > 0) sndChing();
+}
+function cashHud(delta) {
+  const e = $('wkCash'); if (!e) return;
+  const b = e.querySelector('b'); if (b) b.textContent = fmtINR(cashNow());
+  if (delta) { const f = document.createElement('i'); f.textContent = (delta > 0 ? '+' : '−') + fmtINR(Math.abs(delta)); if (delta < 0) f.className = 'dn'; e.appendChild(f); setTimeout(() => f.remove(), 1600); }
+}
+// little sounds made on the spot (no files): a till's ching for cash, a thump for a hit
+function sndTone(f0, f1, dur, type, vol, delay = 0) {
+  const c = sndCtx(); if (!c) return; const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function sndChing() { sndTone(1320, 1300, 0.32, 'triangle', 0.16); sndTone(1760, 1740, 0.42, 'triangle', 0.14, 0.07); }
+function sndThump() { sndTone(150, 48, 0.16, 'sine', 0.5); sndTone(420, 90, 0.05, 'square', 0.06); }
+// ---- cash on the ground: a note in the colour of the real one, turning over a pulsing ring
+const CASH_TEX = new Map(); let CASH_GEO = null, CASH_RING = null;
+function cashTex(amt) {
+  let t = CASH_TEX.get(amt); if (t) return t;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d');
+  const col = amt >= 500 ? ['#9aa38e', '#5d6654'] : amt >= 200 ? ['#f3b43c', '#9c6410'] : ['#a99ad3', '#5b4b8f'];
+  c.fillStyle = col[0]; c.fillRect(0, 0, 256, 128); c.strokeStyle = col[1]; c.lineWidth = 6; c.strokeRect(5, 5, 246, 118);
+  c.globalAlpha = 0.25; c.fillStyle = col[1]; c.beginPath(); c.arc(194, 64, 34, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+  c.fillStyle = '#1d1a14'; c.font = '800 58px "Barlow Condensed", Arial, sans-serif'; c.textBaseline = 'middle'; c.fillText('₹' + amt, 20, 66);
+  t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; CASH_TEX.set(amt, t); return t;
+}
+function dropCash(x, y, z) {
+  const amt = CASH_AMT[(Math.random() * CASH_AMT.length) | 0];
+  if (!CASH_GEO) { CASH_GEO = new THREE.PlaneGeometry(0.6, 0.3); CASH_RING = new THREE.RingGeometry(0.26, 0.42, 28); CASH_RING.rotateX(-Math.PI / 2); }
+  // two one-sided faces back to back, so the amount reads the right way round from either side as it turns
+  const mat = new THREE.MeshBasicMaterial({ map: cashTex(amt), transparent: true }), g = new THREE.Group(), bill = new THREE.Group();
+  const back = new THREE.Mesh(CASH_GEO, mat); back.rotation.y = Math.PI; bill.add(new THREE.Mesh(CASH_GEO, mat), back);
+  bill.position.y = 0.8; g.add(bill);
+  const ring = new THREE.Mesh(CASH_RING, new THREE.MeshBasicMaterial({ color: '#7dff8a', transparent: true, opacity: 0.45, depthWrite: false }));
+  ring.position.y = 0.05; g.add(ring);
+  g.position.set(x, y || 0, z); g.traverse((o) => { o.renderOrder = 13; }); scene.add(g);
+  CASH.push({ x, y: y || 0, z, amt, t: 0, g, bill, mat, ring });
+}
+function stepCash(dt) {
+  const W = WALK, P = W.P;
+  for (let i = CASH.length - 1; i >= 0; i--) {
+    const c = CASH[i]; c.t += dt;
+    c.bill.rotation.y += dt * 2.8; c.bill.position.y = 0.8 + Math.sin(c.t * 3) * 0.08;
+    const life = 40, a = c.t > life - 3 ? Math.max(0, (life - c.t) / 3) : Math.min(1, c.t * 3);
+    c.mat.opacity = a; c.ring.material.opacity = 0.45 * a * (0.65 + 0.35 * Math.sin(c.t * 5));
+    const got = W.on && !W.ride && Math.hypot(P.x - c.x, P.z - c.z) < (W.mode === 'walk' ? 1.1 : 1.6) && Math.abs((P.y || 0) - c.y) < 1.6;
+    if (got) addCash(c.amt);
+    if (got || c.t > life) { scene.remove(c.g); c.mat.dispose(); c.ring.material.dispose(); CASH.splice(i, 1); }
+  }
+}
+// ---- people get hurt, run, fall, and fade
+function pedSay(p, text, t = 2.2) {
+  const C = p.skin; if (!C) return; if (C.say) sayDrop(C);
+  const host = $('npcSay'); if (!host) return;
+  const e = document.createElement('div'); e.className = 'say'; e.textContent = text; host.appendChild(e); C.say = { e, t };
+}
+function pedScatter(x, z, r = 12) {   // everyone near a fight runs off, away from it
+  if (!PEDS) return;
+  for (const q of PEDS.list) {
+    if (q.dead || (q.x - x) ** 2 + (q.z - z) ** 2 > r * r) continue;
+    q.flee = 5 + Math.random() * 2;
+    if (q.mode === 0 && q.hx * (q.x - x) + q.hz * (q.z - z) < 0) q.dir = -q.dir;
+  }
+}
+function pedHit(p, dmg, fx, fz) {   // fx, fz: the way the blow pushes
+  if (!p || p.dead) return;
+  p.hp = (p.hp ?? 100) - dmg; sndThump();
+  if (p.hp <= 0) { pedDown(p, 'kill', fx, fz); return; }
+  pedSay(p, pickLine(HURT_LINES)); p.bumpT = 0;
+  pedScatter(p.x, p.z, 10);
+}
+function pedDown(p, kind, fx, fz) {
+  if (!p || p.dead) return;
+  p.dead = { kind, t: 0, fx, fz, cash: kind === 'kill' ? 0.6 : -1 };
+  p.cv = 0; p.bumpT = 0; p.flee = 0;
+  if (p.skin && p.skin.say) sayDrop(p.skin);
+  if (kind === 'kill') { p.hp = 0; pedSay(p, 'Aaaah!', 1.2); } else pedSay(p, 'Arre!', 1.2);
+  sndThump(); pedScatter(p.x, p.z, 14);
+}
+function pedDeadStep(p, dt) {   // in stepPeds: true while the person is down (they do not move)
+  const D = p.dead; D.t += dt; p.cv = 0;
+  if (D.kind === 'kill') {
+    if (D.cash > 0 && D.t >= D.cash) { D.cash = -1; dropCash(p.x, p.y, p.z); }
+    if (D.t > 9.6) { p.fade = 1; p.fa = 0; }
+    return true;
+  }
+  if (D.t < 3.4) return true;
+  p.dead = null; p.flee = 4.5; p.hp = Math.max(p.hp ?? 100, 50);
+  if (p.skin) { p.skin.root.rotation.set(0, p.skin.root.rotation.y, 0); pedSay(p, pickLine(UP_LINES)); }
+  return false;
+}
+function chFade(C, a) {
+  if ((C.fadeA ?? 1) === a) return; C.fadeA = a;
+  const tr = a < 0.999;
+  C.obj.traverse((n) => { if (!n.isMesh) return; for (const m of [].concat(n.material)) { if (m.userData.fadeTr === undefined) m.userData.fadeTr = m.transparent; const want = tr || m.userData.fadeTr; if (m.transparent !== want) { m.transparent = want; m.needsUpdate = true; } m.opacity = tr ? a : 1; m.depthWrite = !tr; } });
+}
+function chUpright(C) { C.root.rotation.set(0, C.root.rotation.y, 0); chFade(C, 1); }
+function pedDeadPose(C, p, dt) {   // in stepPedPool: the fall (back, or forwards when hit from behind), lying, getting up
+  const D = p.dead;
+  if (!D.posed) {
+    D.posed = true; D.face = C.face ?? Math.atan2(p.rz, p.rx);
+    D.sgn = Math.cos(D.face) * D.fx + Math.sin(D.face) * D.fz > 0 ? -1 : 1;   // pushed the way they face: they go down on their front
+    if (C.mixer) { chPlay(C, 'Idle', 0); C.mixer.update(0.05); }
+    if (C.lod) { C.lod = 0; chVis(C); }
+  }
+  const e0 = clamp(D.t / 0.42, 0, 1), up = D.kind === 'knock' && D.t > 2.8 ? clamp((D.t - 2.8) / 0.55, 0, 1) : 0;
+  const fall = e0 * e0 * (1 - up * up * (3 - 2 * up));
+  C.root.position.set(p.x, p.y + 0.15 * fall, p.z); C.root.rotation.set(0, -D.face, D.sgn * Math.PI / 2 * fall);
+  C.root.scale.setScalar(0.94 + (p.sc - 1) * 0.5); C.root.visible = true;
+  chFade(C, D.kind === 'kill' ? 1 - clamp((D.t - 6.5) / 3, 0, 1) : 1);
+  if (C.say) sayPlace(C, p, dt);
+}
+// ---- your fists
+const _pt = new THREE.Vector3();
+function chRig(C, n) { if (!C.rig) C.rig = {}; if (!(n in C.rig)) { const b = chBone(C.model, n); C.rig[n] = b ? C.obj.getObjectByName(b) : null; } return C.rig[n]; }
+function armTo(C, H, sd, T, grip) {   // one arm's hand to world point T (the same bend as the diners' arms)
+  const up = chRig(C, 'UpperArm' + sd), lo = chRig(C, 'LowerArm' + sd), end = chRig(C, 'Palm' + sd); if (!up || !lo || !end) return;
+  H.updateMatrixWorld(true); _pl.set(0, 0, 1).transformDirection(H.matrixWorld); _pw.set(1, 0, 0).transformDirection(H.matrixWorld);
+  const zs = sd === 'L' ? -1 : 1;
+  const pole = new THREE.Vector3().copy(_pl).multiplyScalar(zs * 0.45).addScaledVector(_pw, -0.55).addScaledVector(_by, -0.8).normalize();
+  ik2(up, lo, end, T, pole);
+  if (grip) gripHand(C, sd, _pw);
+}
+const toHolder = (H, x, y, z) => _pt.set(x, y, z).applyMatrix4(H.matrixWorld).clone();
+function punch() {
+  const W = WALK; if (!W.on || W.ride || W.mode !== 'walk' || W.seat || W.panel || W.menu || (W.punchCd || 0) > 0) return;
+  W.punchT = 0; W.punchCd = 0.42; W.punchHit = false; W.punchSide = W.punchSide === 'R' ? 'L' : 'R';
+  // turn to face the nearest person just ahead (within 2.2 m and 100°)
+  const P = W.P; let best = null, bd = 2.2;
+  for (const C of PEDPOOL.list) {
+    const p = C.ped; if (!p || p.dead || Math.abs(p.y - (P.y || 0)) > 1.2) continue;
+    const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > bd) continue;
+    if ((Math.cos(P.th) * dx + Math.sin(P.th) * dz) / (d || 1) < -0.2) continue;
+    best = p; bd = d;
+  }
+  if (best) P.th = Math.atan2(best.z - P.z, best.x - P.x);
+}
+function punchLand() {
+  const W = WALK, P = W.P, hx = Math.cos(P.th), hz = Math.sin(P.th); let hit = null, bd = 1.45;
+  for (const C of PEDPOOL.list) {
+    const p = C.ped; if (!p || p.dead || Math.abs(p.y - (P.y || 0)) > 1.2) continue;
+    const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > bd) continue;
+    if ((hx * dx + hz * dz) / (d || 1) < 0.45) continue;
+    hit = p; bd = d;
+  }
+  if (hit) pedHit(hit, 34 + Math.random() * 8, hx, hz); else sndTone(300, 120, 0.08, 'sine', 0.05);
+}
+function stepPunch(dt) {
+  const W = WALK; if (W.punchCd > 0) W.punchCd -= dt;
+  if (W.punchT == null) return;
+  W.punchT += dt; const t = W.punchT / 0.34;
+  if (t >= 1 || W.mode !== 'walk' || W.ride) { W.punchT = null; return; }
+  if (!W.punchHit && t > 0.32) { W.punchHit = true; punchLand(); }
+  if (!W.av || !W.av.mixer) return;
+  const e = t < 0.32 ? t / 0.32 : 1 - (t - 0.32) / 0.68, k = e * e * (3 - 2 * e), z = W.punchSide === 'L' ? -1 : 1;
+  W.holder.updateMatrixWorld(true);
+  armTo(W.av, W.holder, W.punchSide, toHolder(W.holder, 0.22 + 0.45 * k, 1.22 + 0.17 * k, z * (0.2 - 0.13 * k)), false);
+}
+// ---- Manek Chowk: buy, carry, sit, eat
+function mkStallNear(P) {
+  if (!MKC.meshes || !MKC.stalls.length || !MKC.inside(P.x, P.z)) return null;
+  let best = null, bd = 2.0;
+  for (const s of MKC.stalls) { const d = Math.hypot(P.x - (s.x + s.fx * 1.9), P.z - (s.z + s.fz * 1.9)); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function mkSeatNear(P) { let best = null, bd = 1.3; for (const s of MKC.seats) { if (s.used) continue; const d = Math.hypot(P.x - s.x, P.z - s.z); if (d < bd) { bd = d; best = s; } } return best; }
+function mkPrompt() {
+  const W = WALK, P = W.P; if (W.mode !== 'walk' || W.ride || !MKC.meshes) return '';
+  if (W.seat) return W.food ? `Eating your <b>${titleCase(W.food.en)}</b>…` : '<b>E</b> stand up';
+  if (W.food) { const st = mkSeatNear(P); return st ? `<b>E</b> sit and eat your <b>${titleCase(W.food.en)}</b>` : MKC.inside(P.x, P.z) ? `Find an empty chair to eat your <b>${titleCase(W.food.en)}</b>` : ''; }
+  const st = mkStallNear(P); if (!st) return '';
+  const pr = MK_PRICE[st.en] || 100, c = cashNow();
+  return c >= pr ? `<b>E</b> buy <b>${titleCase(st.en)}</b> · ${fmtINR(pr)}` : `<b>${titleCase(st.en)}</b> · ${fmtINR(pr)}<small>Not enough cash: you have ${fmtINR(c)}</small>`;
+}
+function mkFoodMesh(kit) {   // a steel plate with the food on it
+  const g = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.02, 18), new THREE.MeshLambertMaterial({ color: '#c8ccd0' })); g.add(plate);
+  const col = { tawa: '#d9a441', ice: '#f3e6b0', grill: '#c98d4b', pot: '#c4532a' }[kit] || '#d9a441';
+  const food = kit === 'tawa' ? new THREE.CylinderGeometry(0.035, 0.035, 0.24, 10).rotateZ(Math.PI / 2) : kit === 'ice' ? new THREE.CylinderGeometry(0.05, 0.035, 0.09, 12) : new THREE.BoxGeometry(0.15, 0.04, 0.1);
+  const fm = new THREE.Mesh(food, new THREE.MeshLambertMaterial({ color: col })); fm.position.y = kit === 'ice' ? 0.055 : 0.03; g.add(fm);
+  g.traverse((o) => { o.renderOrder = 12; o.castShadow = true; }); return g;
+}
+function mkAct() {
+  const W = WALK, P = W.P; if (W.mode !== 'walk' || W.ride || !MKC.meshes) return false;
+  if (W.seat) { if (!W.food) mkStand(); return true; }
+  if (W.food) { const st = mkSeatNear(P); if (!st) return false; mkSit(st); return true; }
+  const st = mkStallNear(P); if (!st) return false;
+  const pr = MK_PRICE[st.en] || 100;
+  if (cashNow() < pr) { toast(`${titleCase(st.en)} is ${fmtINR(pr)}: not enough cash`); return true; }
+  addCash(-pr);
+  W.food = { en: st.en, kit: st.kit, mesh: mkFoodMesh(st.kit) }; W.holder.add(W.food.mesh); W.food.mesh.position.set(0.42, 1.05, 0);
+  toast(`${titleCase(st.en)}! Find an empty chair and sit down to eat`);
+  return true;
+}
+function mkSit(st) {
+  const W = WALK, P = W.P, C = W.av; st.used = true;
+  W.seat = { st, t: 0, ph: 0 };
+  Object.assign(P, { x: st.x, z: st.z, v: 0, vy: 0, y: groundAt(st.x, st.z, 0) }); P.th = st.th;
+  W.holder.position.set(P.x, P.y, P.z); W.holder.rotation.set(0, -P.th, 0);
+  if (C && C.mixer) {
+    const I = CHAR.info[C.model];
+    C.root.position.set(MK_SEAT.hip[0] - I.cz * I.S, MK_SEAT.hip[1] - I.hipY * I.S, 0);
+    chPlay(C, 'Idle', 0); C.mixer.update(0.4); C.root.updateMatrixWorld(true); C.seated = false;
+    seatPose(C, W.holder, -1);
+  }
+  if (W.food) W.food.mesh.position.set(MK_SEAT.plate[0] + 0.02, 0.765, MK_SEAT.plate[2]);
+}
+function mkStand() {
+  const W = WALK, P = W.P, C = W.av, S = W.seat; if (!S) return;
+  S.st.used = false; W.seat = null;
+  let ox = S.st.x - S.st.tx, oz = S.st.z - S.st.tz; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l;
+  P.x = S.st.x + ox * 0.75; P.z = S.st.z + oz * 0.75; P.th = Math.atan2(oz, ox);
+  if (C && C.mixer) { C.root.position.set(0, 0, 0); C.seated = false; chPlay(C, 'Idle', 0); }
+  if (W.food) W.food.mesh.position.set(0.42, 1.05, 0);
+  colPush(P, RIDE_SPEC.walk.r);
+}
+function stepSeat(dt) {   // seated: three bites, then the plate is empty; moving gets you up
+  const W = WALK, S = W.seat, P = W.P;
+  if (W.food) {
+    S.t += dt; const T = 3, t = S.t % T;
+    S.ph = t < 0.6 ? t / 0.6 : t < 1.4 ? 1 : t < 2 ? 1 - (t - 1.4) / 0.6 : 0;
+    if (S.t >= T * 3) {
+      W.holder.remove(W.food.mesh); W.food = null; S.ph = 0;
+      toast('Waah! Pet bharaai gayu 😋'); walkUI();
+    }
+  }
+  const [f, s] = moveInput(); if (!W.food && (Math.abs(f) > 0.3 || Math.abs(s) > 0.3)) mkStand();
+  P.v = 0;
+}
+function carryPose() {   // both hands under the plate in front of you
+  const W = WALK, C = W.av; if (!W.food || W.seat || W.mode !== 'walk' || !C || !C.mixer) return;
+  W.holder.updateMatrixWorld(true);
+  armTo(C, W.holder, 'L', toHolder(W.holder, 0.36, 1.03, -0.13), true);
+  armTo(C, W.holder, 'R', toHolder(W.holder, 0.36, 1.03, 0.13), true);
 }
 // Manek Chowk on the map's go-straight-to list: you arrive at the market's south end, looking up the aisle
 let LOVE_AT = null, MANEK = { spawn: [1394.3, 1302.5], face: [1393.6, 1278] };   // where the I love Amdavad sign stands and the way it reads (players start in front of it)
@@ -6428,6 +6785,7 @@ function stepPeds(dt) {
   for (let k = 0; k < L.length; k++) {
     const p = L[k];
     if (p.fade) p.fa = Math.max(0, p.fa - dt * 1.5); else if (p.fa < 1) p.fa = Math.min(1, p.fa + dt * 1.5);
+    if (p.dead && pedDeadStep(p, dt)) { putYaw(arr, k, p.x, p.y, p.z, p.rx, p.rz, 0); continue; }   // down: they lie where they fell
     // neighbours: push = wanted sideways speed (m/s, + = to my left); lead = distance to someone I must not walk into
     let push = 0, lead = 1e9, leadV = 0;
     const gx = Math.floor(p.x / PED_CELL), gz = Math.floor(p.z / PED_CELL);
@@ -6468,9 +6826,10 @@ function stepPeds(dt) {
       if (push === 0) p.lat += clamp(p.pl - p.lat, -0.12 * dt, 0.12 * dt); else p.lat += clamp(push, -0.8, 0.8) * dt * dl;
       p.lat = clamp(p.lat, 0.04, 0.96);
     }
-    let tv = p.v; if (lead < 1.8) tv = Math.min(tv, Math.max(0, leadV + (lead - 0.75) * 0.9));
+    let tv = p.v; if (p.flee > 0) { p.flee -= dt; tv = Math.max(tv, 3.6); }   // running from a fight
+    if (lead < 1.8) tv = Math.min(tv, Math.max(0, leadV + (lead - 0.75) * 0.9));
     if (p.bumpT > 0) tv = 0;
-    p.cv += clamp(tv - p.cv, -2.5 * dt, 1.0 * dt);
+    p.cv += clamp(tv - p.cv, -2.5 * dt, (p.flee > 0 ? 6 : 1.0) * dt);
     if (p.mode === 0) {
       p.s += p.cv * dt * p.dir;
       if ((p.chk -= dt) < 0) {   // a long stretch of footpath on another carriageway ahead: turn back instead
@@ -7109,7 +7468,7 @@ function stepPlay() {
 }
 
 // ---------------------------------------------------------------- main loop
-let lastT = performance.now(), lastRender = 0, ready = false, simAcc = 0, liveLvl = 0, SHF = false;
+let lastT = performance.now(), lastRender = 0, ready = false, simAcc = 0, liveLvl = 0, SHC = 0, SHN = 2;
 // render scale that follows the frame rate on foot: down a step when frames run slow, back up when there is room
 const RES = { pr: 0, t: 0, n: 0, sum: 0, good: 0, slow: 0, sh: 0 };
 // on a phone only buildings, people and vehicles cast shadows: the street furniture, trees and rooftop tanks don't
@@ -7124,7 +7483,7 @@ function adaptRes(dt) {
   if (ms > 26) { pr = Math.max(lo, pr - (ms > 40 ? 0.2 : 0.1)); RES.good = 0; }
   else if (ms < 18 && ++RES.good >= 2) { pr = Math.min(hi, pr + 0.1); RES.good = 0; }
   // still slow at the lowest scale on a phone: the sun stops casting shadows (one shader rebuild, then a lot cheaper)
-  if (LITE && pr <= lo + 1e-3 && ms > 34 && sun.castShadow && ++RES.slow >= 2) { sun.castShadow = false; console.info('shadows off for speed'); }
+  if (LITE && pr <= lo + 1e-3 && ms > 34 && SHN < 6 && ++RES.slow >= 2) { SHN = 6; console.info('shadows redrawn less often, for speed'); }
   if (Math.abs(pr - RES.pr) < 0.01) return;
   RES.pr = pr; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); renderer.setSize(VW(), VH(), false); composer.setSize(VW(), VH());
 }
@@ -7141,7 +7500,7 @@ function frame(now) {
   if (dirty) {
     clampView(); updateCamera();
     const Q = WALK.on ? walkQuad(480) : visibleQuad(); setViewBox(Q);
-    updateSunDir(); updateLOD(Q); fitShadow(WALK.on ? walkQuad(110) : Q); if (!WALK.on) updateLabels(); drawRadar(Q);
+    updateSunDir(); updateLOD(Q); fitShadow(WALK.on ? walkQuad(LITE ? 55 : 110) : Q); if (!WALK.on) updateLabels(); drawRadar(Q);
     whereDirty = true;
   }
   const streamed = stepStream();
@@ -7156,7 +7515,7 @@ function frame(now) {
   const idle = now - lastInteract > 1500 && todT >= 1;
   const minGap = idle ? (liveLvl === 2 ? 33 : liveLvl === 1 ? 50 : U.uNight.value > 0.5 ? 66 : 80) : 0;
   simAcc += dt;
-  if (dirty || built) renderer.shadowMap.needsUpdate = !(LITE && WALK.on) || (SHF = !SHF) || built;
+  if (dirty || built) renderer.shadowMap.needsUpdate = !(LITE && WALK.on) || (++SHC % SHN === 0) || built;
   if (WALK.on) { adaptRes(dt); if (LITE && (RES.sh -= dt) <= 0) { RES.sh = 1; liteShadows(); } }
   if (dirty || built || now - lastRender > minGap) {
     const sdt = Math.min(0.12, simAcc); simAcc = 0;
@@ -7359,6 +7718,36 @@ function loadChars() {
   return CHAR.p;
 }
 const chCol = (v, list, dflt) => v instanceof THREE.Color ? v : new THREE.Color(list && list[v] != null ? list[v] : (typeof v === 'string' ? v : dflt));
+// after dark people would read as black shapes (moonlight and sky alone are dim): every character material adds a share of
+// its own colour as light (more in a lit place: Manek Chowk), one uniform for them all, set each frame (chLightStep)
+const U_CHL = { value: 0 };
+function chNightLit(m) {
+  if (!m || !m.isMaterial || m.userData.chl) return; m.userData.chl = true;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.uniforms.uChL = U_CHL;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uChL;')
+      .replace('#include <lights_fragment_begin>', 'totalEmissiveRadiance += diffuseColor.rgb * uChL;\n#include <lights_fragment_begin>');
+  };
+  m.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|chl'; };
+  m.needsUpdate = true;
+}
+let treeLodT = 0;
+function treeLod(dt) {   // phones: all the trees within ~300 m, half to ~600 m, a quarter beyond
+  if (!LITE || (treeLodT -= dt) > 0) return; treeLodT = 0.5;
+  const F = walkFocus();
+  for (const ch of chunks) {
+    const im = ch.treeIm; if (!im) continue;
+    const d = Math.hypot(ch.ox - F.x, ch.oz - F.z), n = im.userData.n;
+    im.count = d < 450 ? n : d < 750 ? Math.ceil(n * 0.5) : Math.ceil(n * 0.25);
+  }
+}
+function chLightStep() {
+  const n = U.uNight.value; if (n <= 0.001) { U_CHL.value = 0; return; }
+  const P = WALK.P, inM = MKC.built && (MKC.inside(P.x, P.z) || MKC.inside(pcam.position.x, pcam.position.z));
+  U_CHL.value = n * (inM ? 0.62 : 0.34);
+}
 function makeChar(pf) {
   const m = pf.model || (CH_OUTFIT[pf.outfit] || CH_OUTFIT.shirt).m, I = CHAR.info[m];
   const obj = CHAR.SK.clone(CHAR.tpl[m]);
@@ -7386,6 +7775,7 @@ function makeChar(pf) {
   obj.scale.setScalar(I.S); obj.rotation.y = CH_MIXAMO[m] ? CH_MIXAMO[m].rotY : Math.PI / 2;   // the models face +z; people in this city face +x
   C.root.add(obj);
   C.neck = obj.getObjectByName(chBone(m, 'Neck')); C.head = obj.getObjectByName(chBone(m, 'Head')); C.look = 0;
+  obj.traverse((n) => { if (n.isMesh) for (const mm of [].concat(n.material)) chNightLit(mm); });
   chLook(C, pf); chVis(C);
   return C;
 }
@@ -8131,8 +8521,9 @@ function exitVehicle() {
   const vx = -Math.sin(P.th), vz = Math.cos(P.th), off = sp.w / 2 + 0.55; P.x += vx * off; P.z += vz * off;
   W.mode = 'walk'; W.rideCol = null; P.v = 0; rebuildAvatar(); colPush(P, RIDE_SPEC.walk.r); walkUI();
 }
-function act() {   // E: board, get off, or cancel waiting
+function act() {   // E: buy / sit / stand at Manek Chowk; board, get off, or cancel waiting
   const W = WALK, R = W.ride;
+  if (!R && mkAct()) return;
   if (!R) {
     if (W.mode !== 'walk') { toast('Get off first (F) to take the metro or a bus'); return; }
     const ns = nearStation(W.P.x, W.P.z); if (!ns) return;
@@ -8371,9 +8762,10 @@ function stepWalk(dt) {
     if (R.phase === 'wait') standStill(dt);
   } else {
     const ns = W.mode === 'walk' ? nearStation(P.x, P.z) : null, nv = W.mode === 'walk' && !ns ? nearVehicle() : null;
-    $('wkPrompt').innerHTML = ns ? `<b>E</b> ${ns.kind === 'metro' ? 'take the Metro from' : 'wait for a Janmarg bus at'} <b>${ns.s.n}</b>`
+    const mkp = mkPrompt();
+    $('wkPrompt').innerHTML = mkp ? mkp : ns ? `<b>E</b> ${ns.kind === 'metro' ? 'take the Metro from' : 'wait for a Janmarg bus at'} <b>${ns.s.n}</b>`
       : nv ? `<b>F</b> get on the <b>${nv.c ? (nv.c.t === 3 ? 'auto rickshaw' : 'scooter') : nv.pk.kind === 'auto' ? 'auto rickshaw' : 'scooter'}</b>` : '';
-    if (W.mode === 'walk') stepFoot(dt, spec); else stepVehicle(dt, spec);
+    if (W.seat) stepSeat(dt); else if (W.mode === 'walk') stepFoot(dt, spec); else stepVehicle(dt, spec);
     zoneClamp();
   }
   $('wkPrompt').style.display = $('wkPrompt').innerHTML ? '' : 'none';
@@ -8387,9 +8779,13 @@ function stepWalk(dt) {
   stepDress();
   // --- avatar / vehicle transform, animation, the people around you
   if (!W.ride || W.ride.phase === 'wait') { W.holder.position.set(P.x, P.y, P.z); W.holder.rotation.y = -P.th; if (W.mode === 'walk') { W.holder.rotation.x = 0; W.lean = 0; } }
-  if (W.av && W.av.mixer) W.av.mixer.update(dt);
+  if (W.av && W.av.mixer && !W.seat) W.av.mixer.update(dt);
+  if (W.seat && W.av && W.av.mixer) seatPose(W.av, W.holder, W.seat.ph); else { carryPose(); stepPunch(dt); }
+  if (W.food) W.food.mesh.visible = W.mode === 'walk' && !W.ride;
+  stepCash(dt);
   if (W.mode === 'walk' && W.inJump && W.av && W.av.mixer && !W.ride) airPose(W.av, clamp((P.y - groundAt(P.x, P.z, P.y)) / 0.45, 0, 1), Math.abs(P.v) > 3);
   if (W.av && W.av.mixer && W.mode !== 'walk' && !W.ride && (W.mode === 'cycle' || (W.rideMesh && W.rideMesh.userData.own))) ridePose(W.av, W.mode, W.crank || 0);
+  chLightStep(); treeLod(dt);
   stepPedPool(dt);
   stepManek(dt); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
   // --- camera
@@ -8691,8 +9087,8 @@ function gripHand(C, sd, fwd) {
 
 // ---- the people around you: in walk mode the nearest pedestrians become animated people (the rest stay figures)
 const _pfr = new THREE.Frustum(), _pfm = new THREE.Matrix4(), _pfs = new THREE.Sphere(new THREE.Vector3(), 1.3);
-const PEDPOOL = { list: [], men: LITE ? 11 : 24, women: LITE ? 8 : 18 };   // up to 42 people at a time (beyond ~20 m in their light copies); idle ones are reused
-function pedPoolRelease() { for (const C of PEDPOOL.list) { if (C.ped) C.ped.skin = null; C.ped = null; C.root.visible = false; sayDrop(C); } }
+const PEDPOOL = { list: [], men: LITE ? 8 : 24, women: LITE ? 6 : 18 };   // up to 42 people at a time (beyond ~20 m in their light copies); idle ones are reused
+function pedPoolRelease() { for (const C of PEDPOOL.list) { if (C.ped) C.ped.skin = null; C.ped = null; C.root.visible = false; sayDrop(C); chUpright(C); } }
 function stepPedPool(dt) {
   if (!PEDS || !PEDS.shown || CHAR.state !== 2) { pedPoolRelease(); return; }
   const F = walkFocus(), near = [];
@@ -8700,7 +9096,7 @@ function stepPedPool(dt) {
   near.sort((a, b) => a[0] - b[0]);
   const want = new Set(); let nm = 0, nw = 0;
   for (const [, p] of near) { const w = !p.pants; if (w ? nw < PEDPOOL.women : nm < PEDPOOL.men) { want.add(p); if (w) nw++; else nm++; } }
-  for (const C of PEDPOOL.list) if (C.ped && !want.has(C.ped)) { C.ped.skin = null; C.ped = null; C.root.visible = false; sayDrop(C); }
+  for (const C of PEDPOOL.list) if (C.ped && !want.has(C.ped)) { C.ped.skin = null; C.ped = null; C.root.visible = false; sayDrop(C); chUpright(C); }
   for (const p of want) {
     if (p.skin) continue;
     if (p.hh == null) p.hh = Math.random();
@@ -8729,6 +9125,7 @@ function stepPedPool(dt) {
   for (const C of PEDPOOL.list) {
     if (!C.ped) { if (C.say) sayDrop(C); continue; }
     const p = C.ped, f = p.fa, sc = p.sc * (f >= 1 ? 1 : 0.2 + 0.8 * f * f * (3 - 2 * f));
+    if (p.dead) { pedDeadPose(C, p, dt); continue; }
     const rx = P.x - p.x, rz = P.z - p.z, d = Math.hypot(rx, rz) || 1e-3;
     // someone who was bumped stops and turns to face you while they tell you off; otherwise they face where they walk
     let fy = Math.atan2(p.rz, p.rx);
@@ -8836,13 +9233,19 @@ function pedPush(P, r) {
     P.x += nx * (rr - d + 1e-3); P.z += nz * (rr - d + 1e-3);
   }
   const L = PEDS && PEDS.shown ? PEDS.list : null; if (!L) return;
+  const W = WALK;
   for (const C of PEDPOOL.list) {
-    const p = C.ped; if (!p || Math.abs(p.y - (P.y || 0)) > 1.2) continue;
+    const p = C.ped; if (!p || p.dead || Math.abs(p.y - (P.y || 0)) > 1.2) continue;
     let nx = P.x - p.x, nz = P.z - p.z; const d = Math.hypot(nx, nz), rr = r + PR;
     if (d >= rr) continue;
     if (d < 1e-4) { nx = Math.cos(P.th); nz = Math.sin(P.th); } else { nx /= d; nz /= d; }
+    const sv = Math.sign(P.v) || 1, front = (Math.cos(P.th) * -nx + Math.sin(P.th) * -nz) * sv > 0.3;
+    if (P === W.P && W.mode !== 'walk' && front && Math.abs(P.v) > 2.2) {   // run down: through them, a little slower
+      pedDown(p, W.mode === 'cycle' ? 'knock' : 'kill', Math.cos(P.th) * sv, Math.sin(P.th) * sv);
+      P.v *= W.mode === 'auto' ? 0.8 : 0.65; continue;
+    }
     P.x += nx * (rr - d + 1e-3); P.z += nz * (rr - d + 1e-3);
-    if (Math.abs(P.v) > 0.9 && (Math.cos(P.th) * -nx + Math.sin(P.th) * -nz) * Math.sign(P.v) > 0.3) pedBump(p);
+    if (Math.abs(P.v) > 0.9 && front) pedBump(p);
   }
 }
 // ---- GTA-style pop-ups: the area you walk into, the vehicle you get on
@@ -8883,23 +9286,53 @@ function renderAvatarPanel() {
 function walkUI() {
   if (!$('walkHud')) return;
   const W = WALK, R = W.ride;
-  $('wkMode').textContent = R ? (R.phase === 'wait' ? `Waiting at ${R.st.n}` : R.kind === 'metro' ? 'On the Metro' : 'On a Janmarg bus') : { walk: 'On foot', cycle: 'Cycle', scooter: 'Scooter', auto: 'Auto rickshaw' }[W.mode];
-  $('wkName').textContent = (ACC.pf && ACC.pf.name) || 'Guest';
-  $('wkSign').textContent = ACC.user ? 'Account' : 'Sign in';
+  cashHud(0); menuLabels();
   $('wkHint').innerHTML = R ? 'Drag / mouse to look around · Scroll zoom · E ' + (R.phase === 'wait' ? 'cancel' : 'get off at a stop')
-    : W.mode === 'walk' ? '<b>WASD</b> run · <b>Shift</b> sprint · <b>Caps</b> walk · <b>Space</b> jump · ' + (CFG.ride !== false && CFG.vehicles.some((v) => v === 'auto' || v === 'scooter') ? '<b>F</b> get on an auto · ' : '') + '<b>E</b> metro & BRTS · '
-        + (CFG.ride !== false ? '<b>C</b> cycle · scooter · rickshaw · ' : '') + 'click to look' + (CFG.start ? '' : ' · <b>Esc</b> map')
-      : '<b>W/S</b> ' + (W.mode === 'cycle' ? 'pedal' : 'throttle') + ' / brake · <b>A/D</b> steer · <b>C</b> ' + (W.mode === 'auto' ? 'back on foot' : 'next ride') + ' · <b>F</b> get off here · click to look' + (CFG.start ? '' : ' · <b>Esc</b> map');
+    : W.mode === 'walk' ? '<b>WASD</b> run · <b>Shift</b> sprint · <b>Click</b> punch · <b>Space</b> jump · ' + (CFG.ride !== false && CFG.vehicles.some((v) => v === 'auto' || v === 'scooter') ? '<b>F</b> get on an auto · ' : '') + '<b>E</b> metro, BRTS, food · '
+        + (CFG.ride !== false ? '<b>C</b> cycle · scooter · rickshaw · ' : '') + '<b>M</b> map · <b>Esc</b> menu'
+      : '<b>W/S</b> ' + (W.mode === 'cycle' ? 'pedal' : 'throttle') + ' / brake · <b>A/D</b> steer · <b>C</b> ' + (W.mode === 'auto' ? 'back on foot' : 'next ride') + ' · <b>F</b> get off here · <b>Esc</b> menu';
 }
+// ---- the settings menu (top right): change avatar, profile / sign in, map, quit; everything behind it is blurred
+function menuLabels() {
+  const b = document.querySelector('#setMenu [data-a=profile]'); if (!b) return;
+  const sp = document.createElement('span'), sm = document.createElement('small');
+  if (ACC.user) { sp.textContent = 'Profile'; sm.textContent = (ACC.pf && ACC.pf.name) || (ACC.user.primaryEmailAddress && ACC.user.primaryEmailAddress.emailAddress) || 'Your account'; }
+  else { sp.textContent = 'Sign in'; sm.textContent = 'Keep your look and your cash'; }
+  b.replaceChildren(sp, sm);
+}
+function openMenu() {
+  const M = $('setMenu'); if (!M) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (WALK.panel) closeAvatar(); bmClose();
+  menuLabels(); keys.clear(); WALK.joy = null; WALK.menu = true; M.classList.add('show');
+  const f = M.querySelector('[data-a=resume]'); if (f && !matchMedia('(pointer: coarse)').matches) f.focus();
+}
+function closeMenu() { const M = $('setMenu'); if (M) M.classList.remove('show'); WALK.menu = false; }
+function quitGame() {   // on foot only (no map to go back to): save, and the title card; with the city map: back to it
+  const W = WALK;
+  if (ACC.pf) { ACC.pf.last = [Math.round(W.P.x), Math.round(W.P.z)]; saveProfile(true); }
+  if (!CFG.start) { exitWalk(); return; }
+  W.menu = true; keys.clear(); $('titleCard').classList.add('show');
+}
+function titleHide() { $('titleCard').classList.remove('show'); WALK.menu = false; }
 function initWalkUI() {
   $('walkBtn').onclick = () => enterWalk();
-  $('wkExit').onclick = () => exitWalk();
-  $('wkAvatar').onclick = () => (WALK.panel ? closeAvatar() : openAvatar());
-  $('wkMap').onclick = () => (bigmap.classList.contains('show') ? bigmap.classList.remove('show') : openBigMap());
-  $('wkSign').onclick = () => {
-    if (!ACC.clerk) { toast('Sign-in is coming soon. For now you play as a guest, saved on this device.'); return; }
-    if (ACC.user) ACC.clerk.openUserProfile(); else ACC.clerk.openSignIn({});
+  $('wkGear').onclick = (e) => { e.stopPropagation(); openMenu(); };
+  const M = $('setMenu');
+  M.addEventListener('click', (e) => { if (e.target === M) closeMenu(); });
+  M.querySelector('.x').onclick = () => closeMenu();
+  for (const b of M.querySelectorAll('.sm>button')) b.onclick = () => {
+    const a = b.dataset.a; closeMenu();
+    if (a === 'avatar') openAvatar();
+    else if (a === 'map') openBigMap();
+    else if (a === 'quit') quitGame();
+    else if (a === 'profile') {
+      if (!ACC.clerk) { toast('Sign-in is not available right now. You play as a guest, saved on this device.'); return; }
+      if (ACC.user) ACC.clerk.openUserProfile(); else ACC.clerk.openSignIn({});
+    }
   };
+  $('tcPlay').onclick = () => titleHide();
+  $('wkHit').onpointerdown = (e) => { e.stopPropagation(); punch(); };
   // touch: joystick on the left, buttons on the right, drag anywhere else to look
   const J = $('wkJoy'), K = $('wkKnob'); let jid = null, jc = null;
   J.addEventListener('pointerdown', (e) => { jid = e.pointerId; J.setPointerCapture(jid); const r = J.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; e.stopPropagation(); });
@@ -8920,6 +9353,7 @@ function initWalkUI() {
 }
 function walkPointerDown(e) {
   const W = WALK;
+  if (e.pointerType === 'mouse' && W.locked && e.button === 0) { punch(); return; }
   if (e.pointerType === 'mouse' && !W.panel && e.button === 0 && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
   W.drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
 }
@@ -8934,12 +9368,13 @@ function walkWheel(e) {
 }
 function walkKey(e, k) {
   if (WALK.panel && e.target && e.target.id === 'avName') return true;
+  if (WALK.menu) { if (k === 'escape') { if ($('titleCard').classList.contains('show')) titleHide(); else closeMenu(); } return true; }
   if (k === 'e') { act(); return true; }
   if (k === 'f') { if (CFG.ride !== false) enterVehicle(); return true; }
   if (k === 'capslock') { WALK.walkT = !WALK.walkT; return true; }
   if (k === 'c') { if (CFG.ride !== false) cycleRide(); return true; }
   if (k === 'q') { skipWait(); return true; }
-  if (k === 'escape') { if (bigmap.classList.contains('show')) bigmap.classList.remove('show'); else if (WALK.panel) closeAvatar(); else if (WALK.ride && WALK.ride.phase === 'wait') { WALK.ride = null; walkUI(); } else exitWalk(); return true; }
+  if (k === 'escape') { if (bigmap.classList.contains('show')) bigmap.classList.remove('show'); else if (WALK.panel) closeAvatar(); else if (WALK.ride && WALK.ride.phase === 'wait') { WALK.ride = null; walkUI(); } else openMenu(); return true; }
   if (k === 'm') { bigmap.classList.contains('show') ? bigmap.classList.remove('show') : openBigMap(); return true; }
   if (k === ' ') {   // jump; and a button clicked a moment ago (the avatar button, a ride) must not take Space as a click
     e.preventDefault(); const a = document.activeElement; if (a && a !== document.body && a.tagName !== 'INPUT') a.blur();
@@ -8990,7 +9425,9 @@ async function boot() {
   buildRoads();
   buildAirport(); if (CFG.buildings) { buildPolExtras(); buildDarwajas(); } buildLandmarks3D();
   setProgress(0.61, 'Building the riverfront and the metro…'); await tick();
-  buildRiverfront(); buildRiverProps(); buildFlowerPark(); buildMetro(); buildBRTS(); buildSignals(); initTraffic(); initPeds(); if (CFG.buildings) buildSites(); initPlay(); if (CFG.industry) buildIndustry(); buildWeather();
+  buildRiverfront(); await tick(); buildRiverProps(); await tick(); buildFlowerPark(); await tick();
+  setProgress(0.615, 'Laying the metro and the BRTS…'); buildMetro(); await tick(); buildBRTS(); await tick();
+  buildSignals(); initTraffic(); await tick(); initPeds(); if (CFG.buildings) buildSites(); initPlay(); if (CFG.industry) buildIndustry(); buildWeather(); await tick();
   await buildFarBuildings(0.62, 0.36);
   gardenClearProps(); gardenCull();   // no flower bed under a prop; garden things inside a building hidden (now or as outlines stream in)
   initLabels(); initSearch();
@@ -9015,6 +9452,8 @@ async function boot() {
     const W = WALK, P = W.P;
     P.th = L ? Math.atan2(L.z - P.z, L.x - P.x) : Math.atan2(lm.z - P.z, lm.x - P.x);
     W.yaw = Math.atan2(-Math.cos(P.th), -Math.sin(P.th)); W.pitch = L ? 0.06 : 0.12; W.dist = 5.2; W.dcur = 5.2; W.tgtS = null;   // from behind, looking at it
+    setProgress(0.99, 'Preparing the graphics…');
+    await warmUp(scene, LITE ? 25000 : 15000);
     setProgress(1, 'Ready');
     $('loader').classList.add('hide');
   } else {
