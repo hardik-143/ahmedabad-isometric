@@ -8074,8 +8074,6 @@ function enterWalk(x, z) {
   walkUI();
   if (!CFG.start && !localProfile() && !(ACC.user && ACC.user.unsafeMetadata && ACC.user.unsafeMetadata.gta)) openAvatar();
   dirty = true; lastInteract = performance.now();
-  // an upright phone plays as it is held; sideways gives the wider view, so say so once
-  if (document.documentElement.classList.contains('port')) setTimeout(() => toast('Turn your phone sideways for a wider view 📱'), 2500);
 }
 function exitWalk() {
   const W = WALK; if (!W.on || CFG.start) return;   // on foot only: there is no map to go back to

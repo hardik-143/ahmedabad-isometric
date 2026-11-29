@@ -272,6 +272,26 @@ html.land #bigmapTitle{top:4px;font-size:22px;white-space:nowrap} html.land #big
   #credits{display:none} #help{display:none} #where .d{font-size:22px} #timebar{right:12px;bottom:12px} #wxbar{right:12px;bottom:62px} #where{bottom:112px;right:12px} #wkPop{right:14px;bottom:70px;font-size:34px} body.nowx #where{bottom:62px}
   #tools{right:10px} .btn{width:40px;height:40px} #stats{display:none} #radarHint{display:none}
 }
+/* an upright phone: a popup asks you to turn it sideways (it goes by itself when you do; nothing is forced) */
+#rotPop{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:22px;
+  background:rgba(6,8,12,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+html.port #rotPop.on{display:flex}
+#rotPop .card{width:min(330px,100%);text-align:center;padding:26px 22px 18px;border-radius:22px;color:#fff;
+  background:linear-gradient(180deg,#1d2129,#121519);border:1px solid rgba(255,154,46,.38);box-shadow:0 22px 60px rgba(0,0,0,.6);animation:rotIn .35s ease-out}
+@keyframes rotIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+#rotPop .ph{position:relative;width:118px;height:118px;margin:0 auto 14px}
+#rotPop .ph i{position:absolute;left:37px;top:13px;width:44px;height:84px;border:4px solid #fff;border-radius:11px;box-sizing:border-box;animation:rotTurn 2.6s ease-in-out infinite}
+#rotPop .ph i::before{content:'';position:absolute;left:50%;top:5px;width:12px;height:3px;margin-left:-6px;border-radius:2px;background:#fff;opacity:.7}
+#rotPop .ph i::after{content:'';position:absolute;inset:12px 4px 12px;border-radius:3px;background:linear-gradient(160deg,#ff9a2e,#f07d1a)}
+#rotPop .ph b{position:absolute;inset:0;border:3px dashed rgba(255,154,46,.55);border-radius:50%;border-left-color:transparent;border-bottom-color:transparent;animation:rotArc 2.6s ease-in-out infinite}
+@keyframes rotTurn{0%,18%{transform:rotate(0)}45%,78%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@keyframes rotArc{0%,18%{opacity:.25}45%,78%{opacity:1}100%{opacity:.25}}
+#rotPop .k{font:700 15px 'Noto Sans Gujarati',sans-serif;color:#ff9a2e;margin-bottom:2px}
+#rotPop h2{margin:0;font:400 34px/1 'Bebas Neue',sans-serif;letter-spacing:.04em}
+#rotPop p{margin:10px 2px 18px;font:500 14px/1.4 Barlow,sans-serif;color:rgba(255,255,255,.78)}
+#rotPop button{display:block;width:100%;margin-top:8px;padding:12px 14px;border-radius:12px;cursor:pointer;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase}
+#rotPop .go{border:0;color:#1b1206;background:linear-gradient(180deg,#ff9a2e,#f07d1a)}
+#rotPop .no{border:1px solid rgba(255,255,255,.22);color:rgba(255,255,255,.85);background:transparent}
 </style>
 <script type="importmap">
 { "imports": {
@@ -291,6 +311,29 @@ html.land #bigmapTitle{top:4px;font-size:22px;white-space:nowrap} html.land #big
     el.classList.toggle('tap', touch); el.classList.toggle('touch', touch && small);
     el.classList.toggle('land', touch && small && w > h);
     el.classList.toggle('port', touch && small && h >= w);
+    rotPop();
+  }
+  // held upright: a popup asks you to turn the phone sideways. It closes by itself when you do; "Play upright anyway"
+  // closes it for this visit. Where the browser can (Android), "Play in landscape" goes full screen and turns it for you.
+  let pop = null;
+  const okUp = () => { try { return sessionStorage.getItem('rotOk') === '1'; } catch (e) { return false; } };
+  function rotPop() {
+    if (!pop && document.body) {
+      const canLock = !!(screen.orientation && screen.orientation.lock && document.documentElement.requestFullscreen);
+      pop = document.createElement('div'); pop.id = 'rotPop';
+      pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-modal', 'true'); pop.setAttribute('aria-labelledby', 'rotT');
+      pop.innerHTML = '<div class="card"><div class="ph"><b></b><i></i></div><div class="k">ફોન આડો કરો</div>'
+        + '<h2 id="rotT">Turn your phone sideways</h2><p>GTA Amdavad plays best in landscape: a wider view of the city and more room for the controls.</p>'
+        + (canLock ? '<button class="go" type="button">Play in landscape</button>' : '') + '<button class="no" type="button">Play upright anyway</button></div>';
+      document.body.appendChild(pop);
+      pop.querySelector('.no').onclick = () => { try { sessionStorage.setItem('rotOk', '1'); } catch (e) {} pop.classList.remove('on'); };
+      const go = pop.querySelector('.go');
+      if (go) go.onclick = async () => {
+        try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); }
+        catch (e) { go.remove(); }   // not allowed here: turning the phone by hand still works
+      };
+    }
+    if (pop) pop.classList.toggle('on', document.documentElement.classList.contains('port') && !okUp());
   }
   fit(); addEventListener('resize', fit, true);
   // a long press never selects text, opens a callout or a context menu (the name field still takes typing)
