@@ -7850,8 +7850,8 @@ function colPush(p, r) {   // push a circle out of every wall it overlaps at you
   for (let it = 0; it < 3; it++) {
     let moved = false;
     for (let a = Math.floor((p.x - r) / C); a <= Math.floor((p.x + r) / C); a++) for (let b = Math.floor((p.z - r) / C); b <= Math.floor((p.z + r) / C); b++) {
-      const L = WCOL.map.get(colKey(a, b)); if (!L) continue;
-      for (const id of L) {
+      const L = WCOL.map.get(colKey(a, b));   // a square with no walls can still hold round things (chairs, trunks, posts)
+      if (L) for (const id of L) {
         const o = id * CS; if (E[o + 5] < py + 0.45 || E[o + 4] > py + 1.7) continue;
         const ax = E[o], az = E[o + 1], dx = E[o + 2] - ax, dz = E[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
         const t = clamp(((p.x - ax) * dx + (p.z - az) * dz) / l2, 0, 1), qx = ax + dx * t, qz = az + dz * t;
