@@ -3175,6 +3175,7 @@ function travelPlaces() {
 }
 function travelTo(T) {
   const W = WALK; if (!W.on) return;
+  mkLeave();
   if (W.ride) W.ride = null;
   if (W.panel) closeAvatar();
   const [sx, sz] = T.face ? [T.x, T.z] : findSpawn(T.x, T.z), P = W.P;
@@ -3188,7 +3189,7 @@ function travelTo(T) {
 {
   const inner = $('bigmapInner'), pts = new Map(); let tap = null, pinch = null;
   inner.addEventListener('pointerdown', (e) => {
-    inner.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    try { inner.setPointerCapture(e.pointerId); } catch (_) {} pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
     else { tap = null; const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: BM.s }; }
   });
@@ -3326,8 +3327,8 @@ function stepAnims(dt) {
 let drag = null; const pointers = new Map();
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  if (WALK.on) { canvas.setPointerCapture(e.pointerId); walkPointerDown(e); return; }
-  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  if (WALK.on) { walkPointerDown(e); return; } pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   fly = null;
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -4821,7 +4822,7 @@ function armTo(C, H, sd, T, grip) {   // one arm's hand to world point T (the sa
 }
 const toHolder = (H, x, y, z) => _pt.set(x, y, z).applyMatrix4(H.matrixWorld).clone();
 function punch() {
-  const W = WALK; if (!W.on || W.ride || W.mode !== 'walk' || W.seat || W.panel || W.menu || (W.punchCd || 0) > 0) return;
+  const W = WALK; if (!W.on || W.ride || W.mode !== 'walk' || W.seat || W.food || W.panel || W.menu || (W.punchCd || 0) > 0) return;
   W.punchT = 0; W.punchCd = 0.42; W.punchHit = false; W.punchSide = W.punchSide === 'R' ? 'L' : 'R';
   // turn to face the nearest person just ahead (within 2.2 m and 100°)
   const P = W.P; let best = null, bd = 2.2;
@@ -4903,6 +4904,21 @@ function mkSit(st) {
   }
   if (W.food) W.food.mesh.position.set(MK_SEAT.plate[0] + 0.02, 0.765, MK_SEAT.plate[2]);
 }
+// while you sit and eat, or walk with a plate, the ride / hit / jump buttons are greyed out and their keys do nothing
+const eatBusy = () => !!(WALK.seat || WALK.food);
+function eatBlock() { toast(WALK.seat ? 'Pehla jamvanu puru karo 😋 (eating, can\'t ride now)' : 'Plate haath ma che: pehla khurshi par besi ne khai lo'); }
+let EAT_CLS = null;
+function eatUI() {
+  const W = WALK, c = W.on && W.seat ? 'eating' : W.on && W.food ? 'carrying' : '';
+  if (c === EAT_CLS) return; EAT_CLS = c;
+  document.body.classList.toggle('eating', c === 'eating'); document.body.classList.toggle('carrying', c === 'carrying');
+  for (const id of ['wkRide', 'wkHit', 'wkJump']) { const b = $(id); if (b) b.setAttribute('aria-disabled', String(c === 'eating' || (c === 'carrying' && id !== 'wkJump'))); }
+}
+function mkLeave() {   // going somewhere else (the map, the menu): get up and leave the plate behind
+  const W = WALK; if (W.seat) mkStand();
+  if (W.food) { W.holder.remove(W.food.mesh); W.food = null; }
+  eatUI();
+}
 function mkStand() {
   const W = WALK, P = W.P, C = W.av, S = W.seat; if (!S) return;
   S.st.used = false; W.seat = null;
@@ -4913,7 +4929,7 @@ function mkStand() {
   colPush(P, RIDE_SPEC.walk.r);
 }
 function stepSeat(dt) {   // seated: three bites, then the plate is empty; moving gets you up
-  const W = WALK, S = W.seat, P = W.P;
+  const W = WALK, S = W.seat, P = W.P; W.jumpQ = false; keys.delete(' ');
   if (W.food) {
     S.t += dt; const T = 3, t = S.t % T;
     S.ph = t < 0.6 ? t / 0.6 : t < 1.4 ? 1 : t < 2 ? 1 - (t - 1.4) / 0.6 : 0;
@@ -8468,6 +8484,7 @@ function enterWalk(x, z) {
 function exitWalk() {
   const W = WALK; if (!W.on || CFG.start) return;   // on foot only: there is no map to go back to
   if (document.pointerLockElement) document.exitPointerLock();
+  mkLeave();
   ACC.pf.last = [Math.round(W.P.x), Math.round(W.P.z)]; saveProfile(true);
   W.on = false; W.ride = null; W.holder.visible = false; closeAvatar(); bigmap.classList.remove('show'); pedPoolRelease(); $('wkPop').classList.remove('show'); stepDress();
   scene.fog.near = 1e7; scene.fog.far = 2e7;
@@ -8479,6 +8496,7 @@ function walkBox(r) { const f = walkFocus(); return { x0: f.x - r, x1: f.x + r, 
 function walkQuad(r) { const f = walkFocus(); return [[f.x - r, f.z - r], [f.x + r, f.z - r], [f.x + r, f.z + r], [f.x - r, f.z + r]]; }
 function cycleRide() {
   const W = WALK; if (W.ride) return;
+  if (eatBusy()) { eatBlock(); return; }
   const order = ['walk', 'cycle', 'scooter', 'auto'], next = order[(order.indexOf(W.mode) + 1) % order.length], P = W.P;
   if (next === 'walk') {   // step off beside the vehicle
     const vx = -Math.sin(P.th), vz = Math.cos(P.th); P.x += vx * 1.3; P.z += vz * 1.3;
@@ -8501,6 +8519,7 @@ function nearVehicle() {
 function enterVehicle() {
   const W = WALK, P = W.P; if (W.ride || W.panel) return;
   if (W.mode !== 'walk') { exitVehicle(); return; }
+  if (eatBusy()) { if (nearVehicle()) eatBlock(); return; }
   const n = nearVehicle(); if (!n) return;
   let kind, x, z, y, th, col;
   if (n.c) { const c = n.c; kind = c.t === 3 ? 'auto' : 'scooter'; x = c.x; z = c.z; y = Math.max(0, c.y - 0.06); th = Math.atan2(c.rz, c.rx); col = c.t === 3 ? null : c.col.clone(); dropCar(c); }
@@ -8524,6 +8543,7 @@ function exitVehicle() {
 function act() {   // E: buy / sit / stand at Manek Chowk; board, get off, or cancel waiting
   const W = WALK, R = W.ride;
   if (!R && mkAct()) return;
+  if (!R && eatBusy()) return;
   if (!R) {
     if (W.mode !== 'walk') { toast('Get off first (F) to take the metro or a bus'); return; }
     const ns = nearStation(W.P.x, W.P.z); if (!ns) return;
@@ -8766,6 +8786,7 @@ function stepWalk(dt) {
     $('wkPrompt').innerHTML = mkp ? mkp : ns ? `<b>E</b> ${ns.kind === 'metro' ? 'take the Metro from' : 'wait for a Janmarg bus at'} <b>${ns.s.n}</b>`
       : nv ? `<b>F</b> get on the <b>${nv.c ? (nv.c.t === 3 ? 'auto rickshaw' : 'scooter') : nv.pk.kind === 'auto' ? 'auto rickshaw' : 'scooter'}</b>` : '';
     if (W.seat) stepSeat(dt); else if (W.mode === 'walk') stepFoot(dt, spec); else stepVehicle(dt, spec);
+    eatUI();
     zoneClamp();
   }
   $('wkPrompt').style.display = $('wkPrompt').innerHTML ? '' : 'none';
@@ -9253,7 +9274,7 @@ let popT = 0;
 function hudPop(text, kind) { const e = $('wkPop'); if (!e || !text) return; e.textContent = text; e.className = 'show ' + kind; popT = 3.6; }
 
 // ---- avatar picker
-function openAvatar() { WALK.panel = true; $('avPanel').classList.add('show'); renderAvatarPanel(); if (document.pointerLockElement) document.exitPointerLock(); }
+function openAvatar() { if (eatBusy()) { toast('Pehla jamvanu puru karo, pachhi look badlo'); return; } WALK.panel = true; $('avPanel').classList.add('show'); renderAvatarPanel(); if (document.pointerLockElement) document.exitPointerLock(); }
 function closeAvatar() { const W = WALK; if (W.panel) W.yaw = Math.atan2(-Math.cos(W.P.th), -Math.sin(W.P.th)); W.panel = false; $('avPanel').classList.remove('show'); }
 function renderAvatarPanel() {
   const pf = ACC.pf, el = $('avPanel');
@@ -9335,7 +9356,7 @@ function initWalkUI() {
   $('wkHit').onpointerdown = (e) => { e.stopPropagation(); punch(); };
   // touch: joystick on the left, buttons on the right, drag anywhere else to look
   const J = $('wkJoy'), K = $('wkKnob'); let jid = null, jc = null;
-  J.addEventListener('pointerdown', (e) => { jid = e.pointerId; J.setPointerCapture(jid); const r = J.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; e.stopPropagation(); });
+  J.addEventListener('pointerdown', (e) => { jid = e.pointerId; try { J.setPointerCapture(jid); } catch (_) {} const r = J.getBoundingClientRect(); jc = [r.left + r.width / 2, r.top + r.height / 2]; e.stopPropagation(); });
   J.addEventListener('pointermove', (e) => {
     if (e.pointerId !== jid) return; let dx = (e.clientX - jc[0]) / 50, dy = (e.clientY - jc[1]) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     WALK.joy = { x: dx, y: dy }; WALK.runT = l > 0.95; K.style.transform = `translate(${dx * 40}px,${dy * 40}px)`;

@@ -318,6 +318,8 @@ html.land #setMenu .sm{gap:4px} html.land #setMenu h2{font-size:34px} html.land 
 /* touch: the HIT button between E and JUMP */
 html.touch #wkBtns #wkHit{right:118px;bottom:112px;background:rgba(200,40,30,.6);border-color:rgba(255,255,255,.45)}
 html.port #wkBtns #wkHit{right:116px;bottom:116px}
+/* sitting to eat: no ride, hit or jump; carrying a plate: no ride or hit */
+body.eating #wkBtns #wkRide,body.eating #wkBtns #wkHit,body.eating #wkBtns #wkJump,body.carrying #wkBtns #wkRide,body.carrying #wkBtns #wkHit{opacity:.28;pointer-events:none;filter:grayscale(1)}
 /* an upright phone: a popup asks you to turn it sideways (it goes by itself when you do; nothing is forced) */
 #rotPop{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:22px;
   background:rgba(6,8,12,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
