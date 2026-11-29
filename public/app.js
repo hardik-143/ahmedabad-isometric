@@ -121,9 +121,14 @@ async function fetchBin(name, total, onProgress) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // compile the shaders an object will need without stopping the game (the GPU builds them in the background where it can;
 // otherwise once, here, rather than in the middle of a frame); never waits more than ms
+// otherwise once, here, rather than in the middle of a frame); never waits more than ms. Hidden parts are included (people
+// in the pool, night-only and market things): three compiles only what is visible, and a hidden thing compiled the first
+// time it shows is a hitch (a first-time dupatta or hair bun on a passer-by, the market's lights)
 function warmUp(obj, ms = 15000) {
   if (!renderer.compileAsync) return Promise.resolve();
-  return Promise.race([renderer.compileAsync(obj, pcam, scene).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+  const off = []; obj.traverse((o) => { if (!o.visible) { off.push(o); o.visible = true; } });
+  let p; try { p = renderer.compileAsync(obj, pcam, scene).catch(() => {}); } finally { for (const o of off) o.visible = false; }   // compile() has collected them by now
+  return Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
 }
 const B64 = new Uint8Array(256).fill(255);
 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => (B64[c.charCodeAt(0)] = i));
@@ -149,6 +154,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 let basePR = Math.min(window.devicePixelRatio || 1, LITE ? 1.3 : 1.6);
 renderer.setPixelRatio(basePR);
 renderer.setSize(VW(), VH(), false);
+// checking every new shader for errors makes the browser finish compiling it there and then (a stall each time a new kind of
+// thing first appears); off in the live game, so shaders compile in the background where the browser can
+renderer.debug.checkShaderErrors = /^(localhost|127\.)/.test(location.hostname);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -2416,14 +2424,18 @@ async function loadChunk(ch) {
     if (u8[0] === 0x1f && u8[1] === 0x8b) ab = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const dv = new DataView(ab), sd = {}; let o = 16;
     ['bld', 'cells', 'props', 'trees'].forEach((k, i) => { const L = dv.getUint32(i * 4, true); sd[k] = L ? ab.slice(o, o + L) : null; o += L; });
-    ch.sd = sd; ch.wS = null; STR.pend.push(ch); WCOL.stale = true; dirty = true;
+    ch.sd = sd; ch.wS = null; STR.pend.push(ch); dirty = true;
+    if (Math.abs(ch.ox - WCOL.cx) < 500 + WCOL.R && Math.abs(ch.oz - WCOL.cz) < 500 + WCOL.R) WCOL.soon = true;   // its walls go in on the next rebuild (a few frames)
   } catch (e) { ch.sdFail = (ch.sdFail || 0) + 1; }
   finally { ch.sdLoading = false; STR.busy--; }
 }
 function unloadChunk(ch) {
   for (const m of ch.reg.concat(ch.blk)) { group.bld.remove(m); m.geometry.dispose(); }
-  ch.reg = []; ch.blk = []; ch.blocks = false; disposeNear(ch);
-  ch.sd = null; ch.wS = null; ch.tcol = null; WCOL.stale = true;
+  ch.reg = []; ch.blk = []; ch.blocks = false; ch.blkJob = null; disposeNear(ch);
+  ch.sd = null; ch.wS = null; ch.tcol = null;
+  // the collision grid only needs redoing if the chunk was within its reach (far chunks drop out all the time as you move,
+  // and each forced a full rebuild there and then)
+  if (Math.abs(ch.ox - WCOL.cx) < 500 + WCOL.R && Math.abs(ch.oz - WCOL.cz) < 500 + WCOL.R) WCOL.stale = true;
 }
 // ---- buildings modelled on their own instead of as survey blocks. The survey footprint stays solid (collision); only
 // its drawing (walls, parapet, street dress) is replaced by the model, built on the same footprint.
@@ -2535,15 +2547,21 @@ function buildChinubhai(ring, fl) {
   }
   return G.mesh(LMK);
 }
-function chunkBlocks(ch) {   // the chunk's buildings (blocks of cell houses are drawn until the cells replace them)
-  ch.blocks = true;
-  const cb = chBuf(ch, 'bld'); if (!cb) return;
-  const S = markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz);
-  buildingMeshes(S, ch.ox, ch.oz, (kd) => kd === 0, false, ch.reg, STREAM ? null : mapCtx);
+function chunkBlocks(ch) {   // the chunk's buildings (blocks of cell houses are drawn until the cells replace them), in three
+  // steps a call (read them, the buildings, the blocks) so a dense chunk never stalls one frame with all of it; shown together
+  // at the end; true when done
+  const J = ch.blkJob || (ch.blkJob = { k: 0 });
+  if (J.k === 0) {
+    const cb = chBuf(ch, 'bld'); if (!cb) { ch.blocks = true; ch.blkJob = null; return true; }
+    J.S = markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz); J.k = 1; return false;
+  }
+  const S = J.S;
+  if (J.k === 1) { buildingMeshes(S, ch.ox, ch.oz, (kd) => kd === 0, false, ch.reg, STREAM ? null : mapCtx); J.k = 2; return false; }
   buildingMeshes(S, ch.ox, ch.oz, (kd) => kd === 1, true, ch.blk, STREAM ? null : mapCtx);
   if (S.bes) for (let b = 0; b < S.n; b++) if (S.bes[b] && S.bes[b] !== 255) ch.reg.push(BESPOKE_BLD[S.bes[b] - 1].build(S.besRing[b], S.floors[b]));
   for (const m of ch.reg) group.bld.add(m);
   for (const m of ch.blk) { group.bld.add(m); m.visible = !(ch.cells && ch.cells.length); }
+  ch.blocks = true; ch.blkJob = null; return true;
 }
 function stepStream() {
   if (!STREAM || !chunks.length) return false;
@@ -2560,7 +2578,7 @@ function stepStream() {
   // mesh one arrived chunk a frame, nearest first
   if (STR.pend.length) {
     STR.pend.sort((a, b) => Math.hypot(a.ox - F.x, a.oz - F.z) - Math.hypot(b.ox - F.x, b.oz - F.z));
-    const ch = STR.pend.shift(); if (ch.sd && !ch.blocks) { const t0 = performance.now(); chunkBlocks(ch); PERF.blocks = Math.max(PERF.blocks, performance.now() - t0); return true; }
+    const ch = STR.pend.shift(); if (ch.sd && !ch.blocks) { const t0 = performance.now(); if (!chunkBlocks(ch)) STR.pend.unshift(ch); PERF.blocks = Math.max(PERF.blocks, performance.now() - t0); return true; }
   }
   return false;
 }
@@ -2659,7 +2677,7 @@ function buildTrees(ch) {
   im.position.set(ch.ox, 0, ch.oz); im.castShadow = true; im.receiveShadow = true; im.renderOrder = 10;
   im.computeBoundingSphere();
   ch.trees.push(im); group.near.add(im);
-  if (WALK.on && Math.abs(ch.ox - WCOL.cx) < WCOL.R + 500 && Math.abs(ch.oz - WCOL.cz) < WCOL.R + 500) WCOL.stale = true;   // new trunks to walk round
+  if (WALK.on && Math.abs(ch.ox - WCOL.cx) < WCOL.R + 500 && Math.abs(ch.oz - WCOL.cz) < WCOL.R + 500) WCOL.soon = true;   // new trunks to walk round (next rebuild)
 }
 const _tmpC = new THREE.Color();
 // ---------------------------------------------------------------- terrace parapets: waist-high walls round every flat roof
@@ -2775,14 +2793,17 @@ function parapetMesh(S, ox, oz) {
   mesh.dispose = () => g.dispose();
   return mesh;
 }
-function buildProps(ch) {
-  ch.props = [];
-  for (const k of ['bld', 'cells']) {   // parapets on buildings and cell houses
-    const cb = chBuf(ch, k); if (!cb) continue;
-    const pm = parapetMesh(markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz), ch.ox, ch.oz);
-    if (pm) { group.near.add(pm); ch.props.push(pm); }
+function buildProps(ch) {   // one step a call (the buildings' parapets, the cell houses', then the rooftop things), so a dense
+  // chunk never stalls a frame with all three at once; true when done
+  if (!ch.props) { ch.props = []; ch.propStep = 0; }
+  const step = ch.propStep++;
+  if (step < 2) {   // parapets on buildings, then on cell houses
+    const cb = chBuf(ch, step === 0 ? 'bld' : 'cells');
+    if (cb) { const pm = parapetMesh(markBespoke(decodeBld(cb[0], cb[1]), ch.ox, ch.oz), ch.ox, ch.oz); if (pm) { group.near.add(pm); ch.props.push(pm); } }
+    return false;
   }
-  const pb = chBuf(ch, 'props'); if (!pb) return;
+  ch.propsDone = true;
+  const pb = chBuf(ch, 'props'); if (!pb) return true;
   const r = new Reader(pb[0], pb[1]); const n = r.u32();
   const X = r.arr(Int16Array, n), Z = r.arr(Int16Array, n), Y = r.arr(Uint16Array, n), T = r.arr(Uint8Array, n), RO = r.arr(Uint8Array, n), SC = r.arr(Uint8Array, n);
   let nt = 0, nm = 0, ns = 0; for (let i = 0; i < n; i++) T[i] === 0 ? nt++ : T[i] === 2 ? ns++ : nm++;   // 1 and 3: stair rooms
@@ -2800,6 +2821,7 @@ function buildProps(ch) {
   for (const im of [tanks, mum, sol]) { im.position.set(ch.ox, 0, ch.oz); im.castShadow = true; im.receiveShadow = true; im.renderOrder = 10; im.computeBoundingSphere(); group.near.add(im); ch.props.push(im); }
   const life = rooftopLife(ch, X, Z, Y, T, RO, SC, n);   // washing lines, people and chairs on some terraces
   if (life) { life.dispose = () => life.geometry.dispose(); group.near.add(life); ch.props.push(life); }
+  return true;
 }
 function disposeNear(ch) {
   for (const k of ['cells', 'trees', 'props']) {
@@ -2807,7 +2829,7 @@ function disposeNear(ch) {
     for (const m of ch[k]) { group.near.remove(m); if (k === 'cells') m.geometry.dispose(); else if (m.dispose) m.dispose(); }
     ch[k] = null;
   }
-  ch.cellsDone = false; ch.cellsJob = null;
+  ch.cellsDone = false; ch.cellsJob = null; ch.propsDone = false;
 }
 
 // ---------------------------------------------------------------- camera / view math
@@ -2954,7 +2976,7 @@ function updateLOD(Q) {
       const d = Math.hypot(ch.ox - cx, ch.oz - cz);
       if (!ch.cellsDone && chBuf(ch, 'cells')) queue.push([d, ch, 'cells']);
       if (showTrees && !ch.trees && chBuf(ch, 'trees')) queue.push([d + 200, ch, 'trees']);
-      if (showProps && !ch.props && (chBuf(ch, 'props') || chBuf(ch, 'bld'))) queue.push([d + 400, ch, 'props']);
+      if (showProps && !ch.propsDone && (chBuf(ch, 'props') || chBuf(ch, 'bld'))) queue.push([d + 400, ch, 'props']);
     }
   }
   queue.sort((a, b) => a[0] - b[0]);
@@ -2969,7 +2991,7 @@ function runQueue(budget) {
     if (!ch.near) continue;
     if (kind === 'cells' && !ch.cellsDone) { const t0 = performance.now(); buildCells(ch); PERF.cells = Math.max(PERF.cells, performance.now() - t0); if (!ch.cellsDone) { did = true; continue; } for (const m of ch.cells) m.visible = true; for (const m of ch.blk) m.visible = !(ch.cells.length); dirty = true; }   // swap at once: the blocks must never hide before the houses show
     if (kind === 'trees' && !ch.trees) { const t0 = performance.now(); buildTrees(ch); PERF.trees = Math.max(PERF.trees || 0, performance.now() - t0); }
-    if (kind === 'props' && !ch.props) { const t0 = performance.now(); buildProps(ch); PERF.props = Math.max(PERF.props || 0, performance.now() - t0); }
+    if (kind === 'props' && !ch.propsDone) { const t0 = performance.now(); buildProps(ch); PERF.props = Math.max(PERF.props || 0, performance.now() - t0); }
     did = true;
   }
   return did;
@@ -6098,7 +6120,7 @@ function buildSignals() {
   // lamps: three per head, recoloured as the phases change
   const lg = new THREE.BoxGeometry(0.06, 0.29, 0.29);
   const lamps = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ color: 0xffffff }), heads.length * 3);
-  lamps.frustumCulled = false; lamps.renderOrder = 10;
+  lamps.frustumCulled = false; lamps.renderOrder = 10; lamps.userData.icOk = true;
   heads.forEach(([hx, hy, hz, dx, dz], h) => {
     for (let q = 0; q < 3; q++) {
       _vp.set(hx + dx * 0.17, hy + 0.82 - q * 0.31, hz + dz * 0.17); _vq.setFromAxisAngle(_vy, Math.atan2(-dz, dx)); _vm.compose(_vp, _vq, _vs);
@@ -7515,6 +7537,7 @@ function frame(now) {
   if (changed) dirty = true;
   if (dirty) {
     clampView(); updateCamera();
+    if (WALK.on || IC.on) icStep(dt);   // after the camera has moved, so what is drawn is what this frame sees
     const Q = WALK.on ? walkQuad(480) : visibleQuad(); setViewBox(Q);
     updateSunDir(); updateLOD(Q); fitShadow(WALK.on ? walkQuad(LITE ? 55 : 110) : Q); if (!WALK.on) updateLabels(); drawRadar(Q);
     whereDirty = true;
@@ -7757,6 +7780,102 @@ function treeLod(dt) {   // phones: all the trees within ~300 m, half to ~600 m,
     const im = ch.treeIm; if (!im) continue;
     const d = Math.hypot(ch.ox - F.x, ch.oz - F.z), n = im.userData.n;
     im.count = d < 450 ? n : d < 750 ? Math.ceil(n * 0.5) : Math.ceil(n * 0.25);
+  }
+}
+// ---- walk mode: every static instanced mesh (trees, lamps, pots, garden beds, chairs, signal lamps...) draws only the
+// instances in front of the camera and inside the fog. Before, the GPU transformed every one of them within ~1 km, most
+// behind you or past the fog: half the triangles of a frame on a phone. Nothing visible changes: what is kept is the view
+// widened by a margin, plus everything within 60 m (it may cast a shadow into view). The mesh keeps its full data;
+// setMatrixAt / setColorAt / count (the tree LOD) write to that, and the drawn copy is rebuilt from it.
+const IC = { list: [], seen: new WeakSet(), scanT: 0, x: 1e9, z: 1e9, yaw: 9, pitch: 9, k: 0, busy: false, on: false,
+  fr: new THREE.Frustum(), m4: new THREE.Matrix4(), s: new THREE.Sphere(), v: new THREE.Vector3() };
+const IC_PROTO = THREE.InstancedMesh.prototype;
+function icAdopt(o) {
+  IC.seen.add(o);
+  const g = o.geometry;
+  // built once only: per-frame writers (traffic, people, trains, doors) are not frustum culled or use dynamic buffers;
+  // a geometry with per-instance attributes of its own (it could be shared) is left alone
+  if ((!o.frustumCulled && !o.userData.icOk) || o.instanceMatrix.usage === THREE.DynamicDrawUsage || o.count < 32) return;
+  if (Object.values(g.attributes).some((a) => a.isInstancedBufferAttribute)) return;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const S = { o, want: o.count, cnt: o.count, m: o.instanceMatrix.array.slice(), c: o.instanceColor ? o.instanceColor.array.slice() : null,
+    r: g.boundingSphere.radius + g.boundingSphere.center.length(), dirty: true, ver0: o.instanceMatrix.version, t: 0, ch: 0, live: false };
+  IC.list.push(S);   // (not kept on userData: three copies userData through JSON when a mesh is cloned)
+}
+function icTakeOver(S) {   // after a quiet spell: from now on the mesh's own setters write to the full copy
+  const o = S.o; S.live = true; S.want = o.count;
+  S.m = o.instanceMatrix.array.slice(); S.c = o.instanceColor ? o.instanceColor.array.slice() : null;   // as it is now
+  if (!o.boundingSphere) o.computeBoundingSphere();
+  o.setMatrixAt = (i, m) => { m.toArray(S.m, i * 16); S.dirty = true; };
+  o.getMatrixAt = (i, m) => m.fromArray(S.m, i * 16);
+  o.setColorAt = (i, c) => {
+    if (!S.c) { IC_PROTO.setColorAt.call(o, 0, c); S.c = new Float32Array(S.m.length / 16 * 3).fill(1); }
+    c.toArray(S.c, i * 3); S.dirty = true;
+  };
+  o.getColorAt = (i, c) => (S.c ? c.fromArray(S.c, i * 3) : c.setRGB(1, 1, 1));
+  o.computeBoundingSphere = () => { const n = S.cnt; S.cnt = S.want; IC_PROTO.computeBoundingSphere.call(o); S.cnt = n; };
+  Object.defineProperty(o, 'count', { configurable: true, get: () => S.cnt, set: (v) => { S.want = v; S.dirty = true; } });
+}
+function icRelease() {   // back to the full set (leaving walk mode)
+  for (const S of IC.list) { if (S.live) icWrite(S, null); }
+  IC.on = false; IC.x = 1e9;
+}
+function icWrite(S, test) {   // copy the instances that pass into the drawn buffers
+  const o = S.o, a = o.instanceMatrix.array, src = S.m, w = Math.min(S.want, src.length / 16), ca = o.instanceColor && S.c ? o.instanceColor.array : null;
+  let k = 0;
+  o.updateMatrixWorld();
+  const e = o.matrixWorld.elements;
+  for (let i = 0; i < w; i++) {
+    const b = i * 16;
+    if (test) {
+      const sx = src[b] * src[b] + src[b + 1] * src[b + 1] + src[b + 2] * src[b + 2], sy = src[b + 4] * src[b + 4] + src[b + 5] * src[b + 5] + src[b + 6] * src[b + 6];
+      const s2 = Math.max(sx, sy, src[b + 8] * src[b + 8] + src[b + 9] * src[b + 9] + src[b + 10] * src[b + 10]);
+      if (s2 === 0) continue;   // hidden (scaled to nothing): nothing to draw
+      const x = src[b + 12], y = src[b + 13], z = src[b + 14];
+      const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      if (!test(wx, wy, wz, S.r * Math.sqrt(s2))) continue;
+    }
+    if (k !== i) { for (let j = 0; j < 16; j++) a[k * 16 + j] = src[b + j]; if (ca) { ca[k * 3] = S.c[i * 3]; ca[k * 3 + 1] = S.c[i * 3 + 1]; ca[k * 3 + 2] = S.c[i * 3 + 2]; } }
+    else { for (let j = 0; j < 16; j++) a[b + j] = src[b + j]; if (ca) { ca[i * 3] = S.c[i * 3]; ca[i * 3 + 1] = S.c[i * 3 + 1]; ca[i * 3 + 2] = S.c[i * 3 + 2]; } }
+    k++;
+  }
+  S.cnt = k; S.dirty = false;
+  flushInst(o.instanceMatrix, k); if (ca) flushInst(o.instanceColor, k);
+}
+function icStep(dt) {
+  const W = WALK;
+  if (!W.on || IC.off) { if (IC.on) icRelease(); return; }
+  IC.on = true;
+  // pick up meshes as chunks stream in (a quick look over the groups once a second)
+  if ((IC.scanT -= dt) <= 0) {
+    IC.scanT = 1;
+    for (const G of [group.near, group.ground, group.bld]) G.traverse((o) => { if (o.isInstancedMesh && !IC.seen.has(o)) icAdopt(o); });
+    for (let i = IC.list.length - 1; i >= 0; i--) { const S = IC.list[i]; if (!S.o.parent) { IC.list.splice(i, 1); continue; }
+      if (!S.live) {   // written to again (a garden bed hidden, the tree LOD): wait for a quiet spell; written all the time: leave it
+        if (S.o.instanceMatrix.version !== S.ver0 || S.o.count !== S.want) { S.ver0 = S.o.instanceMatrix.version; S.want = S.o.count; S.t = 0;
+          if (++S.ch > 8) IC.list.splice(i, 1); continue; }
+        if ((S.t += 1) >= 3) icTakeOver(S); } }
+  }
+  // the view: from the camera, widened; redone when you move 6 m or turn, else every half second for what changed
+  pcam.updateMatrixWorld();   // its pose this frame (it may have been moved since its matrix was last worked out)
+  const c = pcam.position, yaw = Math.atan2(pcam.matrixWorld.elements[8], pcam.matrixWorld.elements[10]), pitch = pcam.matrixWorld.elements[9];
+  const dm = Math.hypot(c.x - IC.x, c.z - IC.z), da = Math.abs(Math.atan2(Math.sin(yaw - IC.yaw), Math.cos(yaw - IC.yaw)));
+  const moved = dm > 6 || da > 0.1 || Math.abs(pitch - IC.pitch) > 0.08, all = dm > 40 || da > 0.6;   // a jump (the map) or a big turn: all at once
+  if (moved) { IC.x = c.x; IC.z = c.z; IC.yaw = yaw; IC.pitch = pitch; for (const S of IC.list) S.dirty = true; }
+  IC.m4.multiplyMatrices(pcam.projectionMatrix, pcam.matrixWorldInverse); IC.fr.setFromProjectionMatrix(IC.m4);
+  const far = pcam.far, cx = c.x, cz = c.z, fr = IC.fr, sp = IC.s, keep2 = LITE ? 3600 : 13225;   // the shadow map's reach round you
+  const test = (x, y, z, r) => {
+    const d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (d2 > (far + r) * (far + r)) return false;
+    if (d2 < keep2) return true;
+    sp.center.set(x, y, z); sp.radius = r + 4 + 0.4 * Math.sqrt(d2); return fr.intersectsSphere(sp);
+  };
+  // a budget per frame, most out-of-date first; a big turn redoes them all at once so nothing pops in
+  const t0 = performance.now();
+  for (let n = 0; n < IC.list.length; n++) {
+    const S = IC.list[IC.k = (IC.k + 1) % IC.list.length];
+    if (S.live && S.dirty) icWrite(S, test);
+    if (!all && performance.now() - t0 > 2) break;
   }
 }
 function chLightStep() {
@@ -8097,7 +8216,11 @@ function promAt(x, z) {
 const baseY = (x, z) => (promAt(x, z) ? TR.river.py : 0);   // the ground with nothing built on it
 // walls are [ax, az, bx, bz, y0, y1, kind]: kind 0 building, 1 riverfront wall, 2 flyover side, 3 pier, 4 BRTS station, 5 busway railing, 6 street furniture
 const CS = 7;
-function colBuild(x, z) {
+function colBuild(x, z) { const g = colBuildJob(x, z); while (!g.next().done); }   // all at once (a jump, the first grid)
+// the collision grid round (x, z), as a generator that pauses once it has had ~4 ms of a frame (walking on, it is rebuilt a
+// few frames at a time while the old grid, 230 m across each way, still covers you); swapped in when complete
+function* colBuildJob(x, z) {
+  let tq0 = performance.now();
   const R = WCOL.R, C = WCOL.cell, E = [], map = new Map(), D = [], dmap = new Map();
   const near = (ax, az, bx, bz) => !(Math.max(ax, bx) < x - R || Math.min(ax, bx) > x + R || Math.max(az, bz) < z - R || Math.min(az, bz) > z + R);
   const grid = (M, id, ax, az, bx, bz, pad) => {
@@ -8113,6 +8236,7 @@ function colBuild(x, z) {
       if (!S) continue;
       const { n, floors, kind, rc, rl, abs } = markBespoke(S, ch.ox, ch.oz); let rr = 0, pp = 0;
       for (let b = 0; b < n; b++) {
+        if ((b & 63) === 0 && performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
         const skip = (skipBlk && kind[b] === 1) || (S.bes && S.bes[b] === 255), H = floors[b] * 3.1 + 0.5;
         for (let k = 0; k < rc[b]; k++) {
           const m = rl[rr++];
@@ -8128,6 +8252,7 @@ function colBuild(x, z) {
   // the riverfront: the retaining wall's face (from the lower promenade it is a 4.5 m wall), the railing on its top
   // (open where a stair landing joins it), the railing at the lower promenade's water edge (open at the ghats), and the
   // stairs between the two levels: a landing flush with the upper promenade, a flight down along the wall face
+  if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
   if (TR && TR.river) {
     const RV = TR.river, py = RV.py, ST = { run: 9.6, land: 3.2, c0: -0.3, c1: 2.9 };
     const inStair = (px, pz) => RV.stairs.some(([sx, sz, ux, uz]) => { const dx = px - sx, dz = pz - sz, a = dx * ux + dz * uz; return Math.abs(dx * uz - dz * ux) < 1.6 && a > -ST.run / 2 - ST.land + 0.1 && a < -ST.run / 2 - 0.05; });
@@ -8157,6 +8282,7 @@ function colBuild(x, z) {
       deck(a00 - ST.land + 1.2, a00 - 1.2, 0, 0); deck(a00, -a00, 0, py * 26 / 27);   // (deck ends reach 1.6 m beyond their segment)
     }
   }
+  if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
   // flyovers: the deck is a surface you can drive or walk up onto from its ramp; its sides are walls (ground to parapet
   // where it is low enough to be an embankment, just the parapet and girder where you can pass underneath)
   const RD = ROADS;
@@ -8212,6 +8338,7 @@ function colBuild(x, z) {
     const vx = -uz, vz = ux, Pp = [[a, b], [a, -b], [-a, -b], [-a, b]].map(([p, q]) => [cx + ux * p + vx * q, cz + uz * p + vz * q]);
     for (let k = 0; k < 4; k++) add(Pp[k][0], Pp[k][1], Pp[(k + 1) % 4][0], Pp[(k + 1) % 4][1], 0, h, 6);
   }
+  if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
   // round things: tree trunks and the Patang tower ([x, z, radius, height])
   const T = [], tmap = new Map();
   const circ = (cx, cz, r, h) => { if (Math.abs(cx - x) > R || Math.abs(cz - z) > R) return; const id = T.length / 4; T.push(cx, cz, r, h); grid(tmap, id, cx, cz, cx, cz, r); };
@@ -8484,7 +8611,7 @@ function enterWalk(x, z) {
 function exitWalk() {
   const W = WALK; if (!W.on || CFG.start) return;   // on foot only: there is no map to go back to
   if (document.pointerLockElement) document.exitPointerLock();
-  mkLeave();
+  mkLeave(); icRelease();
   ACC.pf.last = [Math.round(W.P.x), Math.round(W.P.z)]; saveProfile(true);
   W.on = false; W.ride = null; W.holder.visible = false; closeAvatar(); bigmap.classList.remove('show'); pedPoolRelease(); $('wkPop').classList.remove('show'); stepDress();
   scene.fog.near = 1e7; scene.fog.far = 2e7;
@@ -8629,13 +8756,13 @@ function dressSets(ch) {   // the buildings drawn for this chunk right now (cell
 }
 function dressIndex(S, ox, oz) {   // buildings by 120 m cell (their first corner), and where each ring starts
   let I = DRESS.idx.get(S); if (I) return I;
-  const { n, rc, rl, abs } = S, map = new Map(), pt = new Uint32Array(n + 1); let rr = 0, pp = 0;
+  const { n, rc, rl, abs } = S, map = new Map(), pt = new Uint32Array(n + 1), rs = new Uint32Array(n + 1); let rr = 0, pp = 0;
   for (let b = 0; b < n; b++) {
-    pt[b] = pp; const k = colKey(Math.floor((ox + abs[pp * 2] * 0.1) / DRESS.C), Math.floor((oz + abs[pp * 2 + 1] * 0.1) / DRESS.C));
+    pt[b] = pp; rs[b] = rr; const k = colKey(Math.floor((ox + abs[pp * 2] * 0.1) / DRESS.C), Math.floor((oz + abs[pp * 2 + 1] * 0.1) / DRESS.C));
     let L = map.get(k); if (!L) map.set(k, (L = [])); L.push(b);
     for (let r = 0; r < rc[b]; r++) pp += rl[rr++];
   }
-  pt[n] = pp; I = { map, pt }; DRESS.idx.set(S, I); return I;
+  pt[n] = pp; rs[n] = rr; I = { map, pt, rs }; DRESS.idx.set(S, I); return I;
 }
 function roadFacing(x, z, nx, nz) {   // does this wall look onto a road within ~10 m?
   const i = nearestRoad(x + nx * 6, z + nz * 6); if (i < 0) return false;
@@ -8646,8 +8773,8 @@ function roadFacing(x, z, nx, nz) {   // does this wall look onto a road within 
   }
   return bd - R.hw[i] / 10 < 11 && !R.br[i];
 }
-function buildDressCell(cx, cz) {
-  const G = new Geo(true), T = { p: [], n: [], uv: [], i: [] };
+function* buildDressCell(cx, cz) {   // a generator: it pauses between buildings once it has used ~4 ms of the frame
+  const G = new Geo(true), T = { p: [], n: [], uv: [], i: [] }; let tq0 = performance.now();
   const e0 = [0, 0, 0, 0], slabC = C255(232, 228, 218), railC = C255(48, 50, 54), frameC = C255(40, 34, 30);
   const tq = (p0, p1, p2, p3, n, u0, v0, u1, v1) => {   // textured quad (p0 bottom-left .. p3 top-left, seen from n)
     const b = T.p.length / 3; T.p.push(...p0, ...p1, ...p2, ...p3); for (let k = 0; k < 4; k++) T.n.push(...n);
@@ -8660,6 +8787,7 @@ function buildDressCell(cx, cz) {
       const I = dressIndex(S, ch.ox, ch.oz), L = I.map.get(colKey(cx, cz)); if (!L) continue;
       const { floors, style, kind, rl, abs, polT, rc } = S;
       for (const b of L) {
+        if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
         if (polT[b] || (skipBlk && kind[b] === 1) || (S.bes && S.bes[b])) continue;
         const pal = PAL[style[b]]; if (pal.ws !== 1 && pal.ws !== 3) continue;
         const fl = floors[b], cw = pal.ws === 3 ? 2.6 : 3.1, H = fl * 3.1 + 0.5;
@@ -8667,9 +8795,10 @@ function buildDressCell(cx, cz) {
         const balc = fl >= 2 && hash1(b * 613 + ch.ox) < 0.62, every = hash1(b * 911 + ch.oz) < 0.5 ? 1 : 2;
         const shopsOK = fl <= 14 && hash1(b * 331 + ch.ox * 7) < 0.9;
         // the outer ring: walls in order; the facade shader's u runs along t = (-n.z, n.x)
-        let rr = 0; for (let q = 0; q < b; q++) rr += rc[q];
+        const rr = I.rs[b];   // the building's first ring (was summed over every building before it: slow in dense chunks)
         const p0 = I.pt[b], m = rl[rr];
         for (let e = 0; e < m; e++) {
+          if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }   // a tower's walls of balconies are many ms on their own
           const a = (p0 + e) * 2, c = (p0 + (e + 1) % m) * 2;
           const ax = ch.ox + abs[a] * 0.1, az = ch.oz + abs[a + 1] * 0.1, bx = ch.ox + abs[c] * 0.1, bz = ch.oz + abs[c + 1] * 0.1;
           const dx = bx - ax, dz = bz - az, Lw = Math.hypot(dx, dz); if (Lw < 4.5) continue;
@@ -8707,6 +8836,7 @@ function buildDressCell(cx, cz) {
             const lo = Math.min(ua, ub) + 1.4, hi = Math.max(ua, ub) - 1.4, sgn = ub > ua ? 1 : -1;
             for (let col = Math.ceil(lo / cw - 0.5); (col + 0.5) * cw <= hi; col++) {
               if (every === 2 && ((col % 2) + 2) % 2) continue;
+              if (performance.now() - tq0 > 4) { yield; tq0 = performance.now(); }
               const uc = (col + 0.5) * cw, sc = (uc - ua) * sgn, hw = cw * 0.46, F = lmFrame({ x: ax, z: az, ux, uz }), D = 1.0;
               for (let f = 1; f < fl && f * 3.1 < H - 1.5; f++) {
                 const y = f * 3.1;
@@ -8739,14 +8869,18 @@ function stepDress() {
   if (!dressInit()) return;
   const F = walkFocus(), C = DRESS.C, R = DRESS.R, gx = Math.floor(F.x / C), gz = Math.floor(F.z / C), n = Math.ceil(R / C);
   for (const [k, c] of DRESS.cells) if (!WALK.on || Math.abs(c.cx - gx) > n + 1 || Math.abs(c.cz - gz) > n + 1) { for (const m of c.m) { group.near.remove(m); m.geometry.dispose(); } DRESS.cells.delete(k); }
-  if (!WALK.on) return;
-  let best = null, bd = 1e9;   // build the nearest missing cell (one a frame)
+  if (!WALK.on) { DRESS.job = null; return; }
+  let best = null, bd = 1e9;
   for (let a = gx - n; a <= gx + n; a++) for (let b = gz - n; b <= gz + n; b++) {
     const k = colKey(a, b); if (DRESS.cells.has(k)) continue;
     const d = Math.hypot((a + 0.5) * C - F.x, (b + 0.5) * C - F.z); if (d > R + C * 0.7) continue;
     if (d < bd) { bd = d; best = [a, b, k]; }
   }
-  if (best) { const t0 = performance.now(); DRESS.cells.set(best[2], { cx: best[0], cz: best[1], m: buildDressCell(best[0], best[1]) }); PERF.dress = Math.max(PERF.dress, performance.now() - t0); }
+  // the nearest missing cell, built a few ms a frame (a cell of tall blocks with balconies on every floor took ~80 ms at once)
+  if (!DRESS.job && best) DRESS.job = { gen: buildDressCell(best[0], best[1]), cx: best[0], cz: best[1], k: best[2] };
+  const J = DRESS.job; if (!J) return;
+  const t0 = performance.now(), r = J.gen.next(); PERF.dress = Math.max(PERF.dress, performance.now() - t0);
+  if (r.done) { DRESS.job = null; DRESS.cells.set(J.k, { cx: J.cx, cz: J.cz, m: r.value }); }
 }
 function stepWalk(dt) {
   const W = WALK, P = W.P, spec = RIDE_SPEC[W.mode];
@@ -8792,7 +8926,12 @@ function stepWalk(dt) {
   $('wkPrompt').style.display = $('wkPrompt').innerHTML ? '' : 'none';
   // --- keep the collision set around the player
   const F = walkFocus();
-  if (!W.ride && (WCOL.stale || Math.hypot(F.x - WCOL.cx, F.z - WCOL.cz) > 70)) { const t0 = performance.now(); colBuild(F.x, F.z); PERF.col = Math.max(PERF.col, performance.now() - t0); }
+  if (!W.ride) {   // the collision grid: now after a jump (or with none yet); walking on, rebuilt ahead of need a few ms a frame
+    const dc = Math.hypot(F.x - WCOL.cx, F.z - WCOL.cz), t0 = performance.now();
+    if (WCOL.stale || dc > 150) { WCOL.job = null; colBuild(F.x, F.z); }
+    else if (WCOL.job || dc > 60 || WCOL.soon) { if (!WCOL.job) { WCOL.job = colBuildJob(F.x, F.z); WCOL.soon = false; } if (WCOL.job.next().done) WCOL.job = null; }
+    PERF.col = Math.max(PERF.col, performance.now() - t0);
+  }
   if (W.spawnFix > 0) {   // a map jump: once the buildings round you have loaded, make sure you are not standing inside one
     W.spawnFix -= dt;
     if (!STR.busy && !STR.pend.length && insideBuilding(P.x, P.z)) { const [x, z] = findSpawn(P.x, P.z); P.x = x; P.z = z; P.y = groundAt(x, z, 0); }
@@ -9126,7 +9265,7 @@ function stepPedPool(dt) {
     const crowd = !p.pants ? CROWD.women : outfit === 'suit' ? ['ch33'] : outfit === 'kurta' ? CROWD.men : CROWD.men.filter((m) => m !== 'ch33');
     const model = CHAR.info[crowd[0]] ? crowd[Math.floor(h * 7919) % crowd.length] : CH_OUTFIT[outfit].m;
     let C = PEDPOOL.list.find((c) => !c.ped && c.model === model);
-    if (!C) { if (PEDPOOL.list.length >= 60) continue; C = makeChar({ outfit, model }); C.root.visible = false; scene.add(C.root); PEDPOOL.list.push(C); }
+    if (!C) { if (PEDPOOL.list.length >= 60) continue; C = makeChar({ outfit, model }); C.root.visible = false; scene.add(C.root); PEDPOOL.list.push(C); warmUp(C.root); }
     // a Mixamo body keeps its own top for about a third of the people and its own trousers for about a quarter: the rest
     // are recoloured, so seven bodies make a varied crowd
     const own = C.mx ? [(h * 31) % 1 < 0.33, (h * 17) % 1 < 0.25] : [false, false];
@@ -9193,7 +9332,7 @@ const SAY_VO = { m: ['m1', 'm2', 'm3'], f: ['f1', 'f2', 'f3'] };
 const SND = { ctx: null, buf: new Map(), last: null };
 function sndCtx() {
   if (!SND.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; try { SND.ctx = new A(); } catch (_) { return null; } }
-  if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
+  if (SND.ctx.state === 'suspended' && performance.now() - (SND.resT || 0) > 1000) { SND.resT = performance.now(); SND.ctx.resume().catch(() => {}); }   // not on every sound
   return SND.ctx;
 }
 function sndClip(name) {
@@ -9502,7 +9641,7 @@ function busCheck() {   // debug: every leg both ways - fallbacks, tightest turn
   } });
   return out;
 }
-window.AMD = { get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
+window.AMD = { IC, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
 requestAnimationFrame(frame);
 boot().catch((e) => {
   console.error(e);
