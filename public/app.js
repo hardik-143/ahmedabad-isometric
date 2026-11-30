@@ -3158,7 +3158,7 @@ function bmDraw() {
   const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
   if (foot) for (const T of travelPlaces()) {
     const [a, b] = bmToScreen(T.x, T.z), d = document.createElement('button'); d.className = 'pin'; d.innerHTML = `<i></i>${T.name}`;
-    d.style.left = a + 'px'; d.style.top = b + 'px'; d.onclick = (e) => { e.stopPropagation(); bmClose(); travelTo(T); };
+    d.style.left = a + 'px'; d.style.top = b + 'px'; d.onclick = (e) => { e.stopPropagation(); bmGo(T); };
     bml.appendChild(d); const w = T.name.length * 8 + 34; boxes.push([a - w / 2, b - 34, a + w / 2, b + 4]);
   }
   const names = [...META.wards.map((w) => [w, w.area || 0]), ...EXTRA_AREAS.map((w) => [w, 0])].sort((p, q) => q[1] - p[1]);
@@ -3173,15 +3173,17 @@ function bmDraw() {
 function openBigMap() {
   if (CFG.start && !WALK.on) return;
   const foot = WALK.on, F = foot ? walkFocus() : { x: view.tx, z: view.tz };
-  bigmap.classList.toggle('foot', foot);
-  $('bigmapTitle').querySelector('small').textContent = foot ? 'Tap anywhere to go there · drag to move · pinch to zoom' : 'Tap anywhere to fly there · drag to move';
+  const lock = foot && eatBusy();
+  bigmap.classList.toggle('foot', foot); bigmap.classList.toggle('eatlock', lock);
+  $('bigmapTitle').querySelector('small').textContent = lock ? 'Finish eating to go somewhere · drag to look round' : foot ? 'Tap anywhere to go there · drag to move · pinch to zoom' : 'Tap anywhere to fly there · drag to move';
   const G = $('bigmapGo'); G.innerHTML = '';
-  if (foot) for (const T of travelPlaces()) { const b = document.createElement('button'); b.innerHTML = `<b>${T.name}</b><small>${T.sub}</small>`; b.onclick = () => { bmClose(); travelTo(T); }; G.appendChild(b); }
+  if (foot) for (const T of travelPlaces()) { const b = document.createElement('button'); b.innerHTML = `<b>${T.name}</b><small>${T.sub}</small>`; b.onclick = () => bmGo(T); G.appendChild(b); }
   bigmap.classList.add('show');
   if (document.pointerLockElement) document.exitPointerLock();
   const [w] = bmArea(); BM.cx = F.x; BM.cz = F.z; BM.s = w / 4000; bmClamp(); bmDraw();
 }
 function bmClose() { bigmap.classList.remove('show'); }
+function bmGo(T) { if (eatHold()) { eatBlock(true); return; } bmClose(); travelTo(T); }   // eating: the map stays open, you stay put
 function bmZoom(f, px, py) {   // zoom by f about a screen point (css px), keeping the world point under it in place
   const [wx, wz] = px == null ? [BM.cx, BM.cz] : bmToWorld(px, py);
   BM.s *= f; bmClamp();
@@ -3197,7 +3199,7 @@ function travelPlaces() {
 }
 function travelTo(T) {
   const W = WALK; if (!W.on) return;
-  mkLeave();
+  if (eatHold()) { eatBlock(true); return; }   // eating, or carrying a plate: finish first (the map stays open to look round)
   if (W.ride) W.ride = null;
   if (W.panel) closeAvatar();
   const [sx, sz] = T.face ? [T.x, T.z] : findSpawn(T.x, T.z), P = W.P;
@@ -3232,8 +3234,7 @@ function travelTo(T) {
     if (pts.size < 2) pinch = null;
     if (tap && !tap.moved && pts.size === 0 && performance.now() - tap.t < 600 && e.type === 'pointerup') {
       const r = bigmap.getBoundingClientRect(), [x, z] = bmToWorld(e.clientX - r.left, e.clientY - r.top);
-      bmClose();
-      if (WALK.on) { const b = META.bounds; travelTo({ x: clamp(x, b.minX + 300, b.maxX - 300), z: clamp(z, b.minZ + 300, b.maxZ - 300) }); } else flyTo(x, z, 1.4);
+      if (WALK.on) { const b = META.bounds; bmGo({ x: clamp(x, b.minX + 300, b.maxX - 300), z: clamp(z, b.minZ + 300, b.maxZ - 300) }); } else { bmClose(); flyTo(x, z, 1.4); }
     }
     if (pts.size === 0) tap = null;
   };
@@ -4926,15 +4927,19 @@ function mkSit(st) {
   }
   if (W.food) W.food.mesh.position.set(MK_SEAT.plate[0] + 0.02, 0.765, MK_SEAT.plate[2]);
 }
-// while you sit and eat, or walk with a plate, the ride / hit / jump buttons are greyed out and their keys do nothing
-const eatBusy = () => !!(WALK.seat || WALK.food);
-function eatBlock() { toast(WALK.seat ? 'Pehla jamvanu puru karo 😋 (eating, can\'t ride now)' : 'Plate haath ma che: pehla khurshi par besi ne khai lo'); }
+// while you sit and eat, or walk with a plate, the ride / hit / jump buttons are greyed out, their keys do nothing and the
+// map won't take you anywhere. Once the plate is empty you are still sitting: riding, going somewhere from the map or
+// changing your look then just gets you up first (eatHold)
+const eatBusy = () => !!WALK.food;
+function eatHold() { const W = WALK; if (W.seat && !W.food) mkStand(); eatUI(); return !!W.food; }
+function eatBlock(go) { toast(WALK.seat ? `Pehla jamvanu puru karo 😋 (eating, can't ${go ? 'travel' : 'ride'} now)` : 'Plate haath ma che: pehla khurshi par besi ne khai lo'); }
 let EAT_CLS = null;
 function eatUI() {
-  const W = WALK, c = W.on && W.seat ? 'eating' : W.on && W.food ? 'carrying' : '';
+  const W = WALK, c = !W.on ? '' : W.food ? (W.seat ? 'eating' : 'carrying') : W.seat ? 'seated' : '';
   if (c === EAT_CLS) return; EAT_CLS = c;
-  document.body.classList.toggle('eating', c === 'eating'); document.body.classList.toggle('carrying', c === 'carrying');
-  for (const id of ['wkRide', 'wkHit', 'wkJump']) { const b = $(id); if (b) b.setAttribute('aria-disabled', String(c === 'eating' || (c === 'carrying' && id !== 'wkJump'))); }
+  for (const k of ['eating', 'carrying', 'seated']) document.body.classList.toggle(k, c === k);
+  const off = { eating: ['wkRide', 'wkHit', 'wkJump'], carrying: ['wkRide', 'wkHit'], seated: ['wkHit'] }[c] || [];
+  for (const id of ['wkRide', 'wkHit', 'wkJump']) { const b = $(id); if (b) b.setAttribute('aria-disabled', String(off.includes(id))); }
 }
 function mkLeave() {   // going somewhere else (the map, the menu): get up and leave the plate behind
   const W = WALK; if (W.seat) mkStand();
@@ -4951,7 +4956,7 @@ function mkStand() {
   colPush(P, RIDE_SPEC.walk.r);
 }
 function stepSeat(dt) {   // seated: three bites, then the plate is empty; moving gets you up
-  const W = WALK, S = W.seat, P = W.P; W.jumpQ = false; keys.delete(' ');
+  const W = WALK, S = W.seat, P = W.P, jq = W.jumpQ || keys.has(' '); W.jumpQ = false; keys.delete(' ');
   if (W.food) {
     S.t += dt; const T = 3, t = S.t % T;
     S.ph = t < 0.6 ? t / 0.6 : t < 1.4 ? 1 : t < 2 ? 1 - (t - 1.4) / 0.6 : 0;
@@ -4960,7 +4965,7 @@ function stepSeat(dt) {   // seated: three bites, then the plate is empty; movin
       toast('Waah! Pet bharaai gayu 😋'); walkUI();
     }
   }
-  const [f, s] = moveInput(); if (!W.food && (Math.abs(f) > 0.3 || Math.abs(s) > 0.3)) mkStand();
+  const [f, s] = moveInput(); if (!W.food && (jq || Math.abs(f) > 0.3 || Math.abs(s) > 0.3)) { mkStand(); eatUI(); }
   P.v = 0;
 }
 function carryPose() {   // both hands under the plate in front of you
@@ -6412,7 +6417,7 @@ function spawnCar(B, V, inside) {
     let lane = (Math.random() * nl) | 0; if (wk && wk.dir === dir && lane === 0) lane = 1;   // kerb lane is shut there
     const car = { id: ++TT.id, t, i, dir, s, lane, jit, off: laneOff(i, lane, dir) + jit, v: 0, vmax, w: T.w, len: T.len, idm: T.two ? IDM.two : t >= 6 ? IDM.heavy : IDM.car,
       col: t === 3 ? new THREE.Color(1, 1, 1) : pickCol(T.two ? TWO_COLS : t === 7 ? [[1, '#e0a030']] : CAR_COLS),
-      x: 0, y: 0, z: 0, hx: 1, hz: 0, rx: 1, rz: 0, mode: 0, cs: 0, plan: null, fa: inside ? 0 : 1, fade: 0, wait: 0, stuck: 0, blk: 0, slot: -1, dead: false };
+      x: 0, y: 0, z: 0, hx: 1, hz: 0, rx: 1, rz: 0, mode: 0, cs: 0, plan: null, fa: 1, fade: 0, wait: 0, stuck: 0, blk: 0, slot: -1, dead: false };
     roadAt(i, s, dir, car.off, car);
     if (!inBox(B, car.x, car.z) || (!inside && inBox(V, car.x, car.z)) || carNear(car.x, car.z, 9)) continue;
     car.v = vmax * 0.6; car.rx = car.hx; car.rz = car.hz;
@@ -6762,7 +6767,7 @@ function spawnPed(B, V, inside) {
     const lat = 0.2 + Math.random() * 0.6;
     const p = { i, dir: Math.random() < 0.5 ? 1 : -1, s, side, lat, pl: lat, v: 1.0 + Math.random() * 0.6, cv: 1.0, ph: Math.random() * 100, sc: 0.9 + Math.random() * 0.2,
       shirt: SHIRTS[(Math.random() * SHIRTS.length) | 0], pants: Math.random() < 0.25 ? null : PANTS[(Math.random() * PANTS.length) | 0],
-      x: 0, y: 0, z: 0, hx: 1, hz: 0, rx: 1, rz: 0, mode: 0, cn: null, cd: 0, chk: Math.random() * 0.4, fa: inside ? 0 : 1, fade: 0 };
+      x: 0, y: 0, z: 0, hx: 1, hz: 0, rx: 1, rz: 0, mode: 0, cn: null, cd: 0, chk: Math.random() * 0.4, fa: 1, fade: 0 };
     pedPose(p);
     if (!inBox(B, p.x, p.z) || (!inside && inBox(V, p.x, p.z))) continue;
     let clash = false; for (const o of P.list) if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 1.0) { clash = true; break; }
@@ -8623,7 +8628,7 @@ function walkBox(r) { const f = walkFocus(); return { x0: f.x - r, x1: f.x + r, 
 function walkQuad(r) { const f = walkFocus(); return [[f.x - r, f.z - r], [f.x + r, f.z - r], [f.x + r, f.z + r], [f.x - r, f.z + r]]; }
 function cycleRide() {
   const W = WALK; if (W.ride) return;
-  if (eatBusy()) { eatBlock(); return; }
+  if (eatHold()) { eatBlock(); return; }
   const order = ['walk', 'cycle', 'scooter', 'auto'], next = order[(order.indexOf(W.mode) + 1) % order.length], P = W.P;
   if (next === 'walk') {   // step off beside the vehicle
     const vx = -Math.sin(P.th), vz = Math.cos(P.th); P.x += vx * 1.3; P.z += vz * 1.3;
@@ -8647,7 +8652,7 @@ function enterVehicle() {
   const W = WALK, P = W.P; if (W.ride || W.panel) return;
   if (W.mode !== 'walk') { exitVehicle(); return; }
   if (eatBusy()) { if (nearVehicle()) eatBlock(); return; }
-  const n = nearVehicle(); if (!n) return;
+  const n = nearVehicle(); if (!n) return; if (W.seat) eatHold();
   let kind, x, z, y, th, col;
   if (n.c) { const c = n.c; kind = c.t === 3 ? 'auto' : 'scooter'; x = c.x; z = c.z; y = Math.max(0, c.y - 0.06); th = Math.atan2(c.rz, c.rx); col = c.t === 3 ? null : c.col.clone(); dropCar(c); }
   else { const pk = n.pk; kind = pk.kind; x = pk.x; z = pk.z; y = pk.y || 0; th = pk.th; col = pk.col; pk.mesh.removeFromParent(); pk.mesh.geometry.dispose(); W.parked.splice(W.parked.indexOf(pk), 1); }
@@ -8952,8 +8957,11 @@ function stepWalk(dt) {
   if (W.panel) { W.yaw = lerpAng(W.yaw, Math.atan2(Math.cos(P.th), Math.sin(P.th)), Math.min(1, dt * 4)); W.pitch = lerp(W.pitch, 0.1, Math.min(1, dt * 4)); }
   else if (!W.ride && performance.now() - W.lookT > (W.mode === 'walk' ? 2500 : 1500) && Math.abs(P.v) > 1.5) W.yaw = lerpAng(W.yaw, Math.atan2(-Math.cos(P.th), -Math.sin(P.th)), Math.min(1, dt * (W.mode === 'walk' ? 1.2 : 2.2)));   // swing in behind, GTA style
   const tgt0 = W.ride && W.ride.pose ? [F.x, (W.ride.pose.y || 0) + (W.ride.kind === 'metro' ? 3 : 2), F.z] : [P.x, P.y + (W.panel ? (VH() > VW() * 1.2 ? 0.95 : 1.1) : W.mode === 'walk' ? 1.45 : 1.6), P.z];
+  // the camera looks at you exactly across the ground and eases only the height (kerbs, stairs, a jump). Easing across the
+  // ground too left it a little behind you by an amount that changed with each frame's length: with a phone's mix of
+  // 16 and 33 ms frames you shook on screen whenever you ran or rode across the view
   if (!W.tgtS || Math.hypot(W.tgtS[0] - tgt0[0], W.tgtS[2] - tgt0[2]) > 6) W.tgtS = tgt0.slice();
-  const kT = Math.min(1, dt * 16); for (let i = 0; i < 3; i++) W.tgtS[i] += (tgt0[i] - W.tgtS[i]) * kT;
+  W.tgtS[0] = tgt0[0]; W.tgtS[2] = tgt0[2]; W.tgtS[1] += (tgt0[1] - W.tgtS[1]) * (1 - Math.exp(-dt * 16));
   const tgt = W.tgtS;
   // a wall right behind you: rather than pushing the camera into your head, look down from higher up
   // (an upright phone shows you in the top half of the screen above the panel: stand further back so all of you fits)
@@ -9031,7 +9039,7 @@ function stepFoot(dt, spec) {
   let jumped = false, landed = false;
   // coming down, the last 35 cm count as ground and are eased: that is the landing (falling never reaches the air branch's
   // own landing test from there, which left the jump animation running for good)
-  if (onGround) { P.y += (gy - P.y) * Math.min(1, dt * 14); if (P.vy < 0) { P.vy = 0; landed = true; } }
+  if (onGround) { P.y += (gy - P.y) * (1 - Math.exp(-dt * 14)); if (P.vy < 0) { P.vy = 0; landed = true; } }
   if ((keys.has(' ') || W.jumpQ) && onGround) { P.vy = 4.6; jumped = true; }
   W.jumpQ = false;
   if (!onGround || P.vy > 0) { P.vy -= 12 * dt; P.y = Math.max(gy, P.y + P.vy * dt); if (P.y === gy && P.vy < 0) { P.vy = 0; landed = true; } }
@@ -9413,7 +9421,7 @@ let popT = 0;
 function hudPop(text, kind) { const e = $('wkPop'); if (!e || !text) return; e.textContent = text; e.className = 'show ' + kind; popT = 3.6; }
 
 // ---- avatar picker
-function openAvatar() { if (eatBusy()) { toast('Pehla jamvanu puru karo, pachhi look badlo'); return; } WALK.panel = true; $('avPanel').classList.add('show'); renderAvatarPanel(); if (document.pointerLockElement) document.exitPointerLock(); }
+function openAvatar() { if (eatHold()) { toast('Pehla jamvanu puru karo, pachhi look badlo'); return; } WALK.panel = true; $('avPanel').classList.add('show'); renderAvatarPanel(); if (document.pointerLockElement) document.exitPointerLock(); }
 function closeAvatar() { const W = WALK; if (W.panel) W.yaw = Math.atan2(-Math.cos(W.P.th), -Math.sin(W.P.th)); W.panel = false; $('avPanel').classList.remove('show'); }
 function renderAvatarPanel() {
   const pf = ACC.pf, el = $('avPanel');
