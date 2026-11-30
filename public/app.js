@@ -293,8 +293,12 @@ function hook(mat, { vHead = '', vBody = '', fHead = '', fColor = '', fEmissive 
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\n' + vHead)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;\n' + vBody);
     if (flatGround) {
+      // the ground layers draw first with no depth test, as a backdrop. Seen from below (the camera down on the lower riverfront
+      // promenade or a ghat) they would hang over you in place of the sky, so from underneath they are left out: the underside
+      // of the ground is never something you can see
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
-        'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;');
+        'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (!isOrthographic && cameraPosition.y < vWPos.y - 0.05) discard;');
       sh.vertexShader = sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);')
         .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x, 0.0, position.y);');
@@ -1857,7 +1861,7 @@ function buildDecks(decks, xy) {
     const { p, L, H, z } = d, O = H + Math.max(d.O - H, 0.6), P = [];
     let s = 0;
     for (let j = 0; j < L; j++) {
-      const x = xy[(p + j) * 2] * 0.5, zz = xy[(p + j) * 2 + 1] * 0.5, h = z[j] / 10 + 0.05;
+      const x = xy[(p + j) * 2] * 0.5, zz = xy[(p + j) * 2 + 1] * 0.5, h = z[j] + 0.05;
       if (j > 0) s += Math.hypot(x - P[j - 1].x, zz - P[j - 1].z);
       const [nx, nz, ml] = miter(xy, p, L, j, 0.5);
       P.push({ x, z: zz, h, nx, nz, ml, s, tx: nz, tz: -nx });
@@ -2276,6 +2280,62 @@ const FP_COL = [];   // walls: the pond's rim, the gate's pillars
 
 // roads
 let ROADS; // decoded road data for lookup
+// flyover and bridge decks: the data gives a height every ~7 m to the nearest 10 cm, so a ramp's slope jumped between about
+// 3% and 8% every few metres and went flat in one step at the top: riding or running over one was a string of small bumps
+// and a jolt at the crest. Each deck, followed through the pieces it is mapped in, is smoothed once (a 20 m running mean,
+// the ends held where they meet the road or another deck), and everything uses the smoothed heights: the deck you see,
+// what you walk and ride on, and the traffic
+function smoothDecks(n, br, lens, start, xy, zp) {
+  const key = (k) => Math.round(xy[k * 2] * 4) + ',' + Math.round(xy[k * 2 + 1] * 4), ends = new Map();
+  for (let i = 0; i < n; i++) if (br[i] && lens[i] > 1) for (const e of [0, 1]) {
+    const k = key(e ? start[i] + lens[i] - 1 : start[i]); let L = ends.get(k); if (!L) ends.set(k, (L = [])); L.push([i, e]);
+  }
+  const next = (i, e) => { const L = ends.get(key(e ? start[i] + lens[i] - 1 : start[i])); return L && L.length === 2 ? L.find(([j]) => j !== i) : null; };
+  const done = new Uint8Array(n), W = 8;
+  for (let i0 = 0; i0 < n; i0++) {
+    if (!br[i0] || lens[i0] < 2 || done[i0]) continue;
+    // walk back to the start of this chain, then forward through it
+    let [i, e] = [i0, 0], guard = 0;
+    for (let q = next(i, e); q && !done[q[0]] && q[0] !== i0 && guard++ < 500; q = next(i, e)) { i = q[0]; e = 1 - q[1]; }
+    const idx = [], chain = []; let ci = i, fwd = e === 0; guard = 0;
+    for (;;) {
+      done[ci] = 1; chain.push(ci);
+      const a = start[ci], c = lens[ci];
+      for (let j = 0; j < c; j++) { const k = fwd ? a + j : a + c - 1 - j; if (idx.length && j === 0) continue; idx.push(k); }
+      const q = next(ci, fwd ? 1 : 0); if (!q || done[q[0]] || guard++ > 500) break;
+      ci = q[0]; fwd = q[1] === 0;
+      // the shared point: written to both pieces below
+    }
+    const m = idx.length; if (m < 3) continue;
+    const S = new Float64Array(m), H = new Float64Array(m);
+    for (let t = 0; t < m; t++) { H[t] = zp[idx[t]]; if (t) S[t] = S[t - 1] + Math.hypot(xy[idx[t] * 2] - xy[idx[t - 1] * 2], xy[idx[t] * 2 + 1] - xy[idx[t - 1] * 2 + 1]) * 0.5; }
+    const Lt = S[m - 1], Wb = 14; if (Lt < 3 * Wb) continue;
+    // the profile sampled every metre (held level past the ends), a running mean over 2W + 1 m taken twice, read back at each point
+    const pad = 2 * W, ns = Math.ceil(Lt) + 2 * pad + 1, sam = new Float64Array(ns);
+    for (let k = 0, t = 0; k < ns; k++) {
+      const u = clamp(k - pad, 0, Lt); while (t < m - 2 && S[t + 1] < u) t++;
+      const f = S[t + 1] > S[t] ? clamp((u - S[t]) / (S[t + 1] - S[t]), 0, 1) : 0; sam[k] = H[t] + (H[t + 1] - H[t]) * f;
+    }
+    const box = (A) => { const pre = new Float64Array(ns + 1), B = new Float64Array(ns); for (let k = 0; k < ns; k++) pre[k + 1] = pre[k] + A[k];
+      for (let k = 0; k < ns; k++) { const k0 = Math.max(0, k - W), k1 = Math.min(ns - 1, k + W); B[k] = (pre[k1 + 1] - pre[k0]) / (k1 - k0 + 1); } return B; };
+    const sm = box(box(sam)), f = (u) => { const x = clamp(u + pad, 0, ns - 1), k = Math.min(ns - 2, Math.floor(x)); return sm[k] + (sm[k + 1] - sm[k]) * (x - k); };
+    const fd = (u) => f(u + 0.5) - f(u - 0.5);
+    // the ends: back to the height they meet, and where that is the road (at grade), level there; a cubic blend over Wb metres
+    const h00 = (t) => 2 * t * t * t - 3 * t * t + 1, h10 = (t) => t * t * t - 2 * t * t + t;
+    const d0 = H[0] - f(0), q0 = H[0] < 0.3 ? -fd(0) : 0, d1 = H[m - 1] - f(Lt), q1 = H[m - 1] < 0.3 ? fd(Lt) : 0;
+    for (let t = 0; t < m; t++) {
+      const u = S[t]; let v = f(u);
+      if (u < Wb) { const x = u / Wb; v += d0 * h00(x) + q0 * Wb * h10(x); }
+      if (Lt - u < Wb) { const x = (Lt - u) / Wb; v += d1 * h00(x) + q1 * Wb * h10(x); }
+      zp[idx[t]] = Math.max(0, v);
+    }
+    // a point two pieces share is stored once per piece: copy the chain's value to the other piece's copy
+    for (let c = 0; c + 1 < chain.length; c++) {
+      const A = chain[c], B = chain[c + 1];
+      for (const ea of [start[A], start[A] + lens[A] - 1]) for (const eb of [start[B], start[B] + lens[B] - 1]) if (key(ea) === key(eb)) zp[eb] = zp[ea];
+    }
+  }
+}
 function buildRoads() {
   const r = new Reader(BUF.roads);
   const n = r.u32(), np = r.u32(), nj = r.u32();
@@ -2290,6 +2350,7 @@ function buildRoads() {
   const pmask = r.arr(Uint8Array, np * 2);
   const rflag = r.arr(Uint8Array, n), bclr = r.arr(Uint8Array, n);
   const zp = new Float32Array(np); { let zo2 = 0; for (let i = 0; i < n; i++) if (br[i]) { for (let j = 0; j < lens[i]; j++) zp[start[i] + j] = zz[zo2 + j] / 10; zo2 += lens[i]; } }
+  smoothDecks(n, br, lens, start, xy, zp);
   ROADS = { n, cls, br, hw, sw, name, lens, xy, start, flag: rflag, bclr, zp, pmask };
   const SEG = 12;
   let nv = np * 2 + nj * (SEG + 1), ni = 0;
@@ -2316,7 +2377,7 @@ function buildRoads() {
   for (let i = 0; i < n; i++) {
     const L = lens[i], p = start[i], c = cls[i];
     const H = hw[i] / 10, O = H + sw[i] / 10;
-    if (br[i]) { decks.push({ p, L, c, H, O, z: zz.subarray(zo, zo + L) }); zo += L; continue; }
+    if (br[i]) { decks.push({ p, L, c, H, O, z: zp.subarray(p, p + L) }); zo += L; continue; }   // heights in metres, smoothed
     const vb = v; let s = 0;
     for (let j = 0; j < L; j++) {
       const x = xy[(p + j) * 2] * 0.5, z = xy[(p + j) * 2 + 1] * 0.5;
@@ -2380,6 +2441,23 @@ function buildRoadIndex() {
       }
     }
   }
+}
+// how far (x, z) stands from the edge of the nearest road surface, any road (negative: on it). skip: a road to leave out;
+// brPad: flyovers and bridges count that much wider (a tall thing must not come up through a deck)
+function roadClearance(x, z, skip = -1, brPad = 0) {
+  if (!rIndex) return 1e9;
+  const { xy, hw, br } = ROADS; let best = 1e9;
+  const ca = Math.floor(x / RCELL), cb = Math.floor(z / RCELL);
+  for (let a = ca - 1; a <= ca + 1; a++) for (let b = cb - 1; b <= cb + 1; b++) {
+    const arr = rIndex.get(a * 100003 + b); if (!arr) continue;
+    for (let t = 0; t < arr.length; t += 2) {
+      const i = arr[t], j = arr[t + 1]; if (i === skip) continue;
+      const x0 = xy[j * 2] * 0.5, z0 = xy[j * 2 + 1] * 0.5, dx = xy[j * 2 + 2] * 0.5 - x0, dz = xy[j * 2 + 3] * 0.5 - z0, L2 = dx * dx + dz * dz || 1;
+      const u = clamp(((x - x0) * dx + (z - z0) * dz) / L2, 0, 1), d = Math.hypot(x - x0 - u * dx, z - z0 - u * dz) - hw[i] / 10 - (br[i] ? brPad : 0);
+      if (d < best) best = d;
+    }
+  }
+  return best;
 }
 function nearestRoad(x, z) {
   const { xy, hw, name, cls } = ROADS; let best = 1e9, bi = -1;
@@ -3785,7 +3863,8 @@ function buildRiverfront() {
   { const off = RL.p.length / 3 - RLs.p.length / 3; for (const i of RLs.i) RL.i.push(i + off); }
   const rails = RL.tiles(RAILING, [wy, 1.5], { shadow: false });
   out.push(...rails); RIVER_FINE.push(...rails);
-  // lamp posts on the upper promenade
+  // lamp posts on the upper promenade (none where a road crosses it, or under a bridge)
+  R.lamps = R.lamps.filter(([x, z]) => roadClearance(x, z, -1, 1.5) > 0.3);
   if (R.lamps.length) {
     const g = globeLampGeo(), im = new THREE.InstancedMesh(g, VEHMAT, R.lamps.length), m4 = new THREE.Matrix4();
     R.lamps.forEach(([x, z], i) => { m4.makeTranslation(x, 0, z); im.setMatrixAt(i, m4); });
@@ -3876,10 +3955,7 @@ function buildRiverProps() {
     let nx = -q.uz, nz = q.ux; if (promAt(q.x + nx * 3, q.z + nz * 3)) { nx = -nx; nz = -nz; }
     q.nx = nx; q.nz = nz; return q;
   };
-  const onRoad = (x, z) => { const i = nearestRoad(x, z); if (i < 0) return false; const P = { x: 0, z: 0 };
-    const Rd = ROADS, p0 = Rd.start[i], c = Rd.lens[i]; let bd = 1e9;
-    for (let j = 0; j < c - 1; j++) { const ax = Rd.xy[(p0 + j) * 2] * 0.5, az = Rd.xy[(p0 + j) * 2 + 1] * 0.5, dx = Rd.xy[(p0 + j + 1) * 2] * 0.5 - ax, dz = Rd.xy[(p0 + j + 1) * 2 + 1] * 0.5 - az, l2 = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1); bd = Math.min(bd, Math.hypot(x - ax - dx * t, z - az - dz * t)); }
-    return bd < Rd.hw[i] / 10 + 1.2; };
+  const onRoad = (x, z) => roadClearance(x, z) < 1.2;   // on, or within 1.2 m of, any road (a split road's other half too)
   const benches = [], bins = [], carts = [];
   R.lamps.forEach(([x, z], i) => {
     PROP_COL.circ.push([x, z, 0.12, 5]);
@@ -3931,6 +4007,9 @@ function buildRiverProps() {
         let nx = -uz, nz = ux; if ((w.x - qx) * nx + (w.z - qz) * nz < 0) { nx = -nx; nz = -nz; }
         const off = Rd.hw[i] / 10 + 0.7, px = qx + nx * off, pz = qz + nz * off;
         const key = colKey(Math.floor(px / 14), Math.floor(pz / 14)); if (taken.has(key) || promAt(px, pz) || waterAt(px, pz)) continue;
+        // never on another road (the other half of a split road, a slip road) or under a flyover, nor in the gap between the
+        // two halves of a split road: only on the kerb of this road, with no other road within 2 m
+        if (roadClearance(px, pz, -1, 2) < 0.45 || roadClearance(px, pz, i, 2) < 2) continue;
         taken.add(key); lights.push([px, pz, -nx, -nz]); PROP_COL.circ.push([px, pz, 0.16, 9]);
       }
       acc = ((acc - L) % 32 + 32) % 32;
@@ -6100,7 +6179,15 @@ function buildSignals() {
       const Lx = -dz, Lz = dx;                                                               // left of incoming traffic
       if (ow) strip(sx, sz, dx, dz, -hw, hw, 4.2, 4.65, 2, hw); else strip(sx, sz, dx, dz, 0, hw, 4.2, 4.65, 2, hw);   // stop line
       armKey.set(k * 2 + e, { si, ph, stop: rz + 4.6 });
-      const px = sx + dx * 4.9 + Lx * (hw + 0.9), pz = sz + dz * 4.9 + Lz * (hw + 0.9), tall = hw >= 5;
+      // the pole on this arm's kerb, just back from the stop line; where that spot is on another road (the other half of a
+      // split road, a slip road, the crossing road) it steps further back along the kerb, and with nowhere clear there is none
+      let px = 0, pz = 0, ok = false;
+      for (const back of [4.9, 7.5, 10.5, 14]) {
+        px = sx + dx * back + Lx * (hw + 0.9); pz = sz + dz * back + Lz * (hw + 0.9);
+        if (roadClearance(px, pz, -1, 2) >= 0.35) { ok = true; break; }
+      }
+      if (!ok) continue;
+      const tall = hw >= 5;
       cbox(G, px, pz, dx, dz, 0.09, 0.09, 0, tall ? 6.3 : 3.7, pole);
       PROP_COL.circ.push([px, pz, 0.14, tall ? 6.3 : 3.7]);
       heads.push([px + Lx * 0.0, 2.55, pz, dx, dz, si, ph]);
@@ -8283,7 +8370,7 @@ function* colBuildJob(x, z) {
       const w = (a0, c0, a1, c1, y0, y1) => { const [ax, az] = Pt(a0, c0), [bx, bz] = Pt(a1, c1); add(ax, az, bx, bz, y0, y1, 1); };
       w(a00 - ST.land, ST.c0, a00 - ST.land, ST.c1, -12, 1.6);   // the landing's open end: handrail over a solid drop
       w(a00 - ST.land, ST.c1, -a00, ST.c1, -12, 1.6);            // the open side of landing and flight
-      const deck = (a0, a1, h0, h1) => { const [ax, az] = Pt(a0, cm), [bx, bz] = Pt(a1, cm), did = D.length / 7; D.push(ax, az, bx, bz, h0, h1, 1.2); grid(dmap, did, ax, az, bx, bz, 2.2); };
+      const deck = (a0, a1, h0, h1) => { const [ax, az] = Pt(a0, cm), [bx, bz] = Pt(a1, cm), did = D.length / 9; D.push(ax, az, bx, bz, h0, h1, 1.2, h1 - h0, h1 - h0); grid(dmap, did, ax, az, bx, bz, 2.2); };
       deck(a00 - ST.land + 1.2, a00 - 1.2, 0, 0); deck(a00, -a00, 0, py * 26 / 27);   // (deck ends reach 1.6 m beyond their segment)
     }
   }
@@ -8294,12 +8381,17 @@ function* colBuildJob(x, z) {
   if (RD) for (let i = 0; i < RD.n; i++) {
     if (!RD.br[i]) continue;
     const p0 = RD.start[i], L = RD.lens[i], hw = RD.hw[i] / 10 + 0.6;
+    // the deck's height between its points is a smooth curve (not straight lines with a corner at every point): the slope at a
+    // point is taken across its neighbours, and is level where a ramp comes down to the road
+    const zs = (j) => RD.zp[p0 + j], gap = (j) => Math.hypot(RD.xy[(p0 + j + 1) * 2] - RD.xy[(p0 + j) * 2], RD.xy[(p0 + j + 1) * 2 + 1] - RD.xy[(p0 + j) * 2 + 1]) * 0.5 || 1;
+    const slope = (j) => j > 0 && j < L - 1 ? (zs(j + 1) - zs(j - 1)) / (gap(j - 1) + gap(j)) : zs(j) < 0.3 ? 0 : j === 0 ? (zs(1) - zs(0)) / gap(0) : (zs(L - 1) - zs(L - 2)) / gap(L - 2);
     for (let j = 0; j < L - 1; j++) {
       const ax = RD.xy[(p0 + j) * 2] * 0.5, az = RD.xy[(p0 + j) * 2 + 1] * 0.5, bx = RD.xy[(p0 + j + 1) * 2] * 0.5, bz = RD.xy[(p0 + j + 1) * 2 + 1] * 0.5;
       if (!near(ax, az, bx, bz)) continue;
-      const ha = RD.zp[p0 + j], hb = RD.zp[p0 + j + 1], hm = Math.max(ha, hb); if (hm < 0.25) continue;
+      const ha = RD.zp[p0 + j], hb = RD.zp[p0 + j + 1], hm = Math.max(ha, hb); if (hm < 0.02) continue;
       const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = -dz / l * hw, nz = dx / l * hw;
-      const did = D.length / 7; D.push(ax, az, bx, bz, ha, hb, hw - 0.6); grid(dmap, did, ax, az, bx, bz, hw);
+      const did = D.length / 9; D.push(ax, az, bx, bz, ha, hb, hw - 0.6, slope(j) * l, slope(j + 1) * l); grid(dmap, did, ax, az, bx, bz, hw);
+      if (hm < 0.25) continue;   // the first few metres of a ramp: no walls yet (you ride straight on from the road)
       const y0 = hm < 4.5 ? -1 : Math.min(ha, hb) - 1.3, y1 = hm + 0.9;
       add(ax + nx, az + nz, bx + nx, bz + nz, y0, y1, 2); add(ax - nx, az - nz, bx - nx, bz - nz, y0, y1, 2);
     }
@@ -8310,7 +8402,7 @@ function* colBuildJob(x, z) {
   };
   for (const [px, pz, ux, uz, h, , , base = 0] of META.piers || []) if (Math.abs(px - x) < R && Math.abs(pz - z) < R) box(px, pz, ux, uz, 0.8, 0.9, base, h - 2.1);
   // Atal Bridge: its deck (and ramps) to walk on, the glass railings, planters and kiosks; the Flower Park's pond rim and gate
-  for (const [ax, az, bx, bz, h0, h1, hw] of ATAL_COL.decks) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 7; D.push(ax, az, bx, bz, h0, h1, hw); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
+  for (const [ax, az, bx, bz, h0, h1, hw] of ATAL_COL.decks) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h0, h1, hw, h1 - h0, h1 - h0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
   for (const [ax, az, bx, bz, y0, y1] of ATAL_COL.walls) add(ax, az, bx, bz, y0, y1, 2);
   for (const [ax, az, bx, bz, y0, y1] of FP_COL) add(ax, az, bx, bz, y0, y1, 3);
   if (TR && TR.metro) for (const [px, pz, ux, uz, top, base] of TR.metro.piers) if (Math.abs(px - x) < R && Math.abs(pz - z) < R) box(px, pz, ux, uz, 0.95, 1.1, base, top - 2.1);
@@ -8333,7 +8425,7 @@ function* colBuildJob(x, z) {
     }
     const bk = [[-L2 + 1.5, -W2 + 0.25], [-L2 + 4.5, -W2 + 0.25], [-L2 + 4.5, -1.0], [-L2 + 1.5, -1.0]];   // ticket booth
     for (let k = 0; k < 4; k++) wall(bk[k][0], bk[k][1], bk[(k + 1) % 4][0], bk[(k + 1) % 4][1], 0.9, 3.0);
-    const deck = (a0, a1, h0, h1, hw) => { const [ax, az] = P(a0, 0), [bx, bz] = P(a1, 0), did = D.length / 7; D.push(ax, az, bx, bz, h0, h1, hw); grid(dmap, did, ax, az, bx, bz, hw + 1); };
+    const deck = (a0, a1, h0, h1, hw) => { const [ax, az] = P(a0, 0), [bx, bz] = P(a1, 0), did = D.length / 9; D.push(ax, az, bx, bz, h0, h1, hw, h1 - h0, h1 - h0); grid(dmap, did, ax, az, bx, bz, hw + 1); };
     deck(-L2, L2, 0.9, 0.9, W2 - 0.4);
     for (const se of [-1, 1]) deck(se * (L2 + 9.5), se * L2, 0.02, 0.9, 0.8);
   }
@@ -8356,29 +8448,44 @@ function* colBuildJob(x, z) {
   WCOL.E = new Float32Array(E); WCOL.map = map; WCOL.D = new Float32Array(D); WCOL.dmap = dmap; WCOL.cx = x; WCOL.cz = z;
   WCOL.T = new Float32Array(T); WCOL.tmap = tmap; WCOL.stale = false;
 }
+const GA = { h: new Float64Array(16), d: new Float64Array(16) };   // groundAt's scratch: the candidate pieces' heights, distances
+// a deck piece's height a fraction t along it: a cubic from its ends' heights (D[o+4], D[o+5]) and slopes (D[o+7], D[o+8],
+// per whole piece); straight when both slopes are the rise of the piece
+function deckH(D, o, t) {
+  const h0 = D[o + 4], h1 = D[o + 5], m0 = D[o + 7], m1 = D[o + 8], t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * h0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * h1 + (t3 - t2) * m1;
+}
 // the highest walkable surface under you: a flyover deck you are on (or stepping up onto from its ramp), else the ground
 function groundAt(x, z, y) {
   const g0 = baseY(x, z);
   const L = WCOL.dmap && WCOL.dmap.get(colKey(Math.floor(x / WCOL.cell), Math.floor(z / WCOL.cell))); if (!L) return g0;
-  const D = WCOL.D; let g = g0;
+  // a deck piece reaches round past its ends (that covers the outside of a bend). Taking the highest piece in reach made a
+  // staircase on every ramp: the next piece's end was higher than the piece you were on, so you were lifted to the next
+  // point's height 5 m early, then level until the slope caught up (30-50 cm steps every 7 m), and bumped at bends. Now the
+  // highest level you can stand on is found first (a deck over a road is a level of its own), and on it the piece nearest to
+  // you decides: continuous at every joint and bend, and the deck you are on where two run side by side
+  const D = WCOL.D; let top = -Infinity, best = -Infinity, bd = Infinity; const nC = L.length;
+  if (GA.h.length < nC) { GA.h = new Float64Array(nC * 2); GA.d = new Float64Array(nC * 2); }
+  let k = 0;
   for (const id of L) {
-    const o = id * 7, ax = D[o], az = D[o + 1], dx = D[o + 2] - ax, dz = D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), qx = ax + dx * t, qz = az + dz * t;
-    if (Math.hypot(x - qx, z - qz) > D[o + 6] + 0.4) continue;
-    const h = D[o + 4] + (D[o + 5] - D[o + 4]) * t;
-    if (h <= y + 0.6 && h > g) g = h;
+    const o = id * 9, ax = D[o], az = D[o + 1], dx = D[o + 2] - ax, dz = D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d > D[o + 6] + 0.4) continue;
+    const h = deckH(D, o, t); if (h > y + 0.6) continue;
+    GA.h[k] = h; GA.d[k] = d; k++; if (h > top) top = h;
   }
-  return g;
+  for (let q = 0; q < k; q++) if (GA.h[q] >= top - 1 && GA.d[q] < bd) { bd = GA.d[q]; best = GA.h[q]; }
+  return best > g0 ? best : g0;
 }
 // the underside of a deck above you (for the camera), or Infinity
 function deckOver(x, z, y) {
   const L = WCOL.dmap && WCOL.dmap.get(colKey(Math.floor(x / WCOL.cell), Math.floor(z / WCOL.cell))); if (!L) return Infinity;
   const D = WCOL.D; let best = Infinity;
   for (const id of L) {
-    const o = id * 7, ax = D[o], az = D[o + 1], dx = D[o + 2] - ax, dz = D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
+    const o = id * 9, ax = D[o], az = D[o + 1], dx = D[o + 2] - ax, dz = D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
     if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) > D[o + 6] + 0.6) continue;
-    const h = D[o + 4] + (D[o + 5] - D[o + 4]) * t - 1.3;
+    const h = deckH(D, o, t) - 1.3;
     if (h > y + 1.9 && h < best) best = h;
   }
   return best;
@@ -8943,7 +9050,7 @@ function stepWalk(dt) {
   }
   stepDress();
   // --- avatar / vehicle transform, animation, the people around you
-  if (!W.ride || W.ride.phase === 'wait') { W.holder.position.set(P.x, P.y, P.z); W.holder.rotation.y = -P.th; if (W.mode === 'walk') { W.holder.rotation.x = 0; W.lean = 0; } }
+  if (!W.ride || W.ride.phase === 'wait') { W.holder.position.set(P.x, P.y, P.z); W.holder.rotation.y = -P.th; if (W.mode === 'walk') { W.holder.rotation.x = 0; W.holder.rotation.z = 0; W.lean = 0; W.pitchV = 0; } }
   if (W.av && W.av.mixer && !W.seat) W.av.mixer.update(dt);
   if (W.seat && W.av && W.av.mixer) seatPose(W.av, W.holder, W.seat.ph); else { carryPose(); stepPunch(dt); }
   if (W.food) W.food.mesh.visible = W.mode === 'walk' && !W.ride;
@@ -9071,6 +9178,11 @@ function stepVehicle(dt, spec) {
   const lean = W.mode === 'auto' ? 0 : s * clamp(Math.abs(P.v) / (W.mode === 'cycle' ? 5 : 9), 0, 1) * (W.mode === 'cycle' ? 0.2 : 0.24);
   W.lean = lerp(W.lean || 0, lean, Math.min(1, dt * 5));
   W.holder.rotation.order = 'YXZ'; W.holder.rotation.x = W.lean;
+  { // nose up a ramp, down off it: the slope under the wheels (a kerb or a deck's edge is a step, not a slope)
+    const g1 = groundAt(P.x + hx * 1.2, P.z + hz * 1.2, P.y), g0 = groundAt(P.x - hx * 1.2, P.z - hz * 1.2, P.y);
+    const pt = Math.abs(g1 - g0) < 0.5 ? Math.atan2(g1 - g0, 2.4) : W.pitchV || 0;
+    W.pitchV = (W.pitchV || 0) + (pt - (W.pitchV || 0)) * (1 - Math.exp(-dt * 8)); W.holder.rotation.z = W.pitchV;
+  }
   if (W.av) W.av.root.rotation.x = 0;
   const sp = W.rideMesh && W.rideMesh.userData.spin;
   if (sp) {
