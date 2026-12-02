@@ -9209,15 +9209,22 @@ function stepVehicle(dt, spec) {
       if (-rvn > 1.5 && performance.now() - (W.crashT || 0) > 400) { W.crashT = performance.now(); sndCrash(Math.min(1, -rvn / 9)); W.shake = Math.min(0.3, 0.02 + -rvn * 0.025); }
     }
   }
-  const gy = groundAt(P.x, P.z, P.y); P.y = gy > P.y ? gy : Math.max(gy, P.y - 9 * dt);                // up a ramp, or off an edge
+  // the body rides on its wheels: the ground's height averaged over the wheelbase (five points, back wheel to front), not
+  // the one point under its middle. Where a curving deck's height is taken from its corner points, the ground right under
+  // you went level for half a metre on the outside of every bend and skipped ahead on the inside (a small jolt every 7 m
+  // climbing a flyover); spread over 2.4 m it is smooth. A big drop ahead (a promenade's edge) counts only once you are over it
+  const gc = groundAt(P.x, P.z, P.y), WB = W.wb || (W.wb = new Float64Array(5));
+  let gs = 0;
+  for (let k = 0; k < 5; k++) { const d = (k - 2) * 0.6, g = groundAt(P.x + hx * d, P.z + hz * d, P.y); WB[k] = Math.abs(g - gc) < 0.3 ? g : gc; gs += WB[k]; }
+  const gy = gs / 5; P.y = gy > P.y ? gy : Math.max(gy, P.y - 9 * dt);                                       // up a ramp, or off an edge
   if (W.av.mixer) chPlay(W.av, 'Sitting'); else poseAvatar(W.av, 'seat', 0, 0, 0);
   // two wheels lean into the turn (the whole bike with its rider), an auto does not
   const lean = W.mode === 'auto' ? 0 : s * clamp(Math.abs(P.v) / (W.mode === 'cycle' ? 5 : 9), 0, 1) * (W.mode === 'cycle' ? 0.2 : 0.24);
   W.lean = lerp(W.lean || 0, lean, Math.min(1, dt * 5));
   W.holder.rotation.order = 'YXZ'; W.holder.rotation.x = W.lean;
   { // nose up a ramp, down off it: the slope under the wheels (a kerb or a deck's edge is a step, not a slope)
-    const g1 = groundAt(P.x + hx * 1.2, P.z + hz * 1.2, P.y), g0 = groundAt(P.x - hx * 1.2, P.z - hz * 1.2, P.y);
-    const pt = Math.abs(g1 - g0) < 0.5 ? Math.atan2(g1 - g0, 2.4) : W.pitchV || 0;
+    const g1 = (WB[3] + WB[4]) / 2, g0 = (WB[0] + WB[1]) / 2;   // front wheels against back (the samples taken for the height)
+    const pt = Math.abs(g1 - g0) < 0.5 ? Math.atan2(g1 - g0, 1.8) : W.pitchV || 0;
     W.pitchV = (W.pitchV || 0) + (pt - (W.pitchV || 0)) * (1 - Math.exp(-dt * 8)); W.holder.rotation.z = W.pitchV;
   }
   if (W.av) W.av.root.rotation.x = 0;
