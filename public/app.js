@@ -4830,6 +4830,8 @@ function sndTone(f0, f1, dur, type, vol, delay = 0) {
 }
 function sndChing() { sndTone(1320, 1300, 0.32, 'triangle', 0.16); sndTone(1760, 1740, 0.42, 'triangle', 0.14, 0.07); }
 function sndThump() { sndTone(150, 48, 0.16, 'sine', 0.5); sndTone(420, 90, 0.05, 'square', 0.06); }
+function sndCrash(k) { sndTone(120, 38, 0.28, 'sine', 0.35 + 0.4 * k); sndTone(340, 70, 0.14, 'sawtooth', 0.05 + 0.1 * k); sndTone(900, 300, 0.06, 'square', 0.03 + 0.05 * k, 0.01); }
+function sndHorn(far) { const v = 0.09 * far; sndTone(392, 388, 0.42, 'square', v); sndTone(494, 490, 0.42, 'square', v * 0.8); }
 // ---- cash on the ground: a note in the colour of the real one, turning over a pulsing ring
 const CASH_TEX = new Map(); let CASH_GEO = null, CASH_RING = null;
 function cashTex(amt) {
@@ -6072,8 +6074,13 @@ function stepBuses(dt) {
   }
   BS.im.count = c; flushInst(BS.im.instanceMatrix, c);
   if (BS.wheels) { BS.wheels.visible = show; BS.wheels.count = nw * 4; flushInst(BS.wheels.instanceMatrix, nw * 4); }
+  for (let q = 0; q < act.length; q += 5) {   // each bus's velocity (what you feel when it hits you)
+    const tr = act[q], x = act[q + 1], z = act[q + 2];
+    if (tr.lx !== undefined && dt > 0) { let vx = (x - tr.lx) / dt, vz = (z - tr.lz) / dt; const sp = Math.hypot(vx, vz); if (sp > 20) { vx = 0; vz = 0; } tr.vx = vx; tr.vz = vz; }
+    tr.lx = x; tr.lz = z;
+  }
   // keep a gap: a bus closing on the one ahead in its lane eases off (its clock slows), stopping a couple of metres short
-  const H = BS.hash || (BS.hash = new Map()); H.clear();
+  const H = BS.hash || (BS.hash = new Map()); H.clear(); const now = performance.now();
   for (let q = 0; q < act.length; q += 5) { const key = hk(Math.floor(act[q + 1] / 20), Math.floor(act[q + 2] / 20)); let l = H.get(key); if (!l) H.set(key, (l = [])); l.push(q); }
   for (let q = 0; q < act.length; q += 5) {
     const x = act[q + 1], z = act[q + 2], hx = act[q + 3], hz = act[q + 4]; let gap = 1e9;
@@ -6083,11 +6090,15 @@ function stepBuses(dt) {
       if (al <= 0 || al > 30 || Math.abs(rx * hz - rz * hx) > 2.4 || hx * act[o + 3] + hz * act[o + 4] < 0.6) continue;
       gap = Math.min(gap, al - 12);
     }
-    if (WALK.on && !WALK.ride) {   // someone on foot in front of the bus: it brakes and waits
-      const rx = WALK.P.x - x, rz = WALK.P.z - z, al = rx * hx + rz * hz;
-      if (al > 0 && al < 24 && Math.abs(rx * hz - rz * hx) < 2.3 && (WALK.P.y || 0) < 3) gap = Math.min(gap, al - 8.2);
+    if (WALK.on && !WALK.ride) {   // you in front of the bus, on foot or riding: it brakes and waits
+      const rx = WALK.P.x - x, rz = WALK.P.z - z, al = rx * hx + rz * hz, rr = WALK.mode === 'walk' ? 0.35 : RIDE_SPEC[WALK.mode].len / 2;
+      if (al > 0 && al < 26 && Math.abs(rx * hz - rz * hx) < 1.3 + rr + 0.4 && (WALK.P.y || 0) < 3) gap = Math.min(gap, al - 6.05 - rr - 1.8);
     }
-    if (gap < 6) { const tr = act[q]; tr.dl = (tr.dl || 0) + dt * clamp((6 - gap) / 4, 0, 1); }
+    const tr = act[q];
+    if (tr.touch && now - tr.touch < 400) {   // it touched you: stopped dead, and a honk if it has to wait
+      gap = -10; if (!tr.honk || now - tr.honk > 4000) { tr.honk = now; sndHorn(clamp(1 - Math.hypot(WALK.P.x - x, WALK.P.z - z) / 60, 0.2, 1)); }
+    }
+    if (gap < 6) tr.dl = (tr.dl || 0) + dt * clamp((6 - gap) / 4, 0, 1);
   }
   if (DR && view.mpp < 2.6) stepDoors(dt);
   return c > 0;
@@ -6683,8 +6694,9 @@ function stepTraffic(dt) {
       }
     }
     if (WALK.on && !WALK.ride) {   // somebody (you) on the road ahead: stop short of them
-      const Pw = WALK.P, rr = RIDE_SPEC[WALK.mode].r, wx = Pw.x - c.x, wz = Pw.z - c.z, al = wx * c.hx + wz * c.hz;
+      const Pw = WALK.P, rr = WALK.mode === 'walk' ? RIDE_SPEC.walk.r : RIDE_SPEC[WALK.mode].len / 2, wx = Pw.x - c.x, wz = Pw.z - c.z, al = wx * c.hx + wz * c.hz;
       if (al > 0 && al < 40 && Math.abs(wx * c.hz - wz * c.hx) < c.w / 2 + rr + 0.5) { const g = al - c.len / 2 - rr - 1.5; if (g < gap) { gap = Math.max(0, g); vl = 0; } }
+      if (c.touch && performance.now() - c.touch < 400) { gap = 0; vl = 0; }   // it is touching you: it stays put
     }
     // rain: drivers ease off, and wade through waterlogged stretches; the factor changes gradually, never a slam
     if (WXD.wetRoads || c.wk < 1) { const w0 = c.wk ?? 1; c.wk = w0 + ((WXD.wetRoads ? wxCarK(c) : 1) - w0) * Math.min(1, dt * 0.7); }
@@ -9101,7 +9113,8 @@ function stepWalk(dt) {
   const under = W.ride ? Infinity : deckOver(P.x, P.z, P.y);
   const cx = tgt[0] + ox * W.dcur, cz = tgt[2] + oz * W.dcur; let cy = clamp(tgt[1] + oy * W.dcur, P.y + 0.35, under - 0.4);
   if (!W.ride) cy = Math.max(cy, groundAt(cx, cz, cy) + 0.4);   // never inside a stair landing or the ground of a higher level
-  pcam.position.set(cx, cy, cz);
+  if (W.shake > 0.002) { const k = W.shake; W.shake *= Math.exp(-dt * 10); pcam.position.set(cx + (Math.random() - 0.5) * k, cy + (Math.random() - 0.5) * k, cz + (Math.random() - 0.5) * k); }
+  else pcam.position.set(cx, cy, cz);
   pcam.lookAt(tgt[0], tgt[1], tgt[2]);
   // with the avatar panel open, the picture slides so you stand in the middle of the space the panel leaves free: left
   // of a side panel, above a bottom sheet (an upright phone)
@@ -9186,8 +9199,16 @@ function stepVehicle(dt, spec) {
   P.v = clamp(P.v, -spec.rev, spec.vmax);
   P.th += s * spec.steer * dt * clamp(P.v / 3, -1, 1) / (1 + Math.abs(P.v) * 0.04);
   const hx = Math.cos(P.th), hz = Math.sin(P.th), x0 = P.x, z0 = P.z;
+  HIT.on = false; HIT.pen = 0;
   moveSolid(P, hx * P.v * dt, hz * P.v * dt, spec.r);
   const moved = Math.hypot(P.x - x0, P.z - z0); if (moved < Math.abs(P.v * dt) * 0.4) P.v *= 0.6;   // ran into something
+  if (HIT.on) {   // into a bus, a car or a parked vehicle: the speed you hit it with comes back as a small bounce
+    const vx = hx * P.v, vz = hz * P.v, rvn = (vx - HIT.ux) * HIT.nx + (vz - HIT.uz) * HIT.nz;
+    if (rvn < 0) {
+      const nvx = vx - 1.25 * rvn * HIT.nx, nvz = vz - 1.25 * rvn * HIT.nz; P.v = clamp(nvx * hx + nvz * hz, -spec.rev, spec.vmax);
+      if (-rvn > 1.5 && performance.now() - (W.crashT || 0) > 400) { W.crashT = performance.now(); sndCrash(Math.min(1, -rvn / 9)); W.shake = Math.min(0.3, 0.02 + -rvn * 0.025); }
+    }
+  }
   const gy = groundAt(P.x, P.z, P.y); P.y = gy > P.y ? gy : Math.max(gy, P.y - 9 * dt);                // up a ramp, or off an edge
   if (W.av.mixer) chPlay(W.av, 'Sitting'); else poseAvatar(W.av, 'seat', 0, 0, 0);
   // two wheels lean into the turn (the whole bike with its rider), an auto does not
@@ -9221,31 +9242,49 @@ function moveSolid(P, dx, dz, r) {
     carPush(P, r); pedPush(P, r); colPush(P, r);   // the last colPush: never shoved into a wall by a bus or a person
   }
 }
-function carPush(P, r) {   // traffic is solid too, and so is anything you left parked
+// What you ran into this step, for the bump: the normal pointing out of it at you, its own velocity, how deep. On foot you are
+// a circle; riding, you are the box of your cycle, scooter or auto (as a circle an auto's nose and tail went 45 cm into a bus).
+const HIT = { on: false, nx: 0, nz: 0, ux: 0, uz: 0, pen: 0 };
+function hitRec(nx, nz, pen, ux, uz) { if (pen > HIT.pen || !HIT.on) { HIT.on = true; HIT.nx = nx; HIT.nz = nz; HIT.pen = pen; HIT.ux = ux; HIT.uz = uz; } }
+// push P out of a box (centre cx, cz, unit heading ux, uz, half length L, half width Wd); returns how far along its axis P is
+// (or NaN when they do not touch). vx, vz: the box's own velocity
+function pushOut(P, r, cx, cz, ux, uz, L, Wd, vx, vz) {
+  const dx = P.x - cx, dz = P.z - cz, al = dx * ux + dz * uz, W = WALK;
+  if (P === W.P && W.mode !== 'walk') {   // box against box: the shallowest of the four axes is the way out
+    const S = RIDE_SPEC[W.mode], hx = Math.cos(P.th), hz = Math.sin(P.th), a = S.len / 2, b = S.w / 2;
+    let best = 1e9, nx = 0, nz = 0;
+    for (let k = 0; k < 4; k++) {
+      const kx = k === 0 ? hx : k === 1 ? -hz : k === 2 ? ux : -uz, kz = k === 0 ? hz : k === 1 ? hx : k === 2 ? uz : ux;
+      const d = dx * kx + dz * kz, ra = a * Math.abs(hx * kx + hz * kz) + b * Math.abs(hz * kx - hx * kz), rb = L * Math.abs(ux * kx + uz * kz) + Wd * Math.abs(uz * kx - ux * kz);
+      const o = ra + rb - Math.abs(d); if (o <= 0) return NaN;
+      if (o < best) { best = o; const sg = d >= 0 ? 1 : -1; nx = kx * sg; nz = kz * sg; }
+    }
+    P.x += nx * (best + 0.01); P.z += nz * (best + 0.01); hitRec(nx, nz, best, vx, vz); return al;
+  }
+  const b = -dx * uz + dz * ux, ca = clamp(al, -L, L), cb = clamp(b, -Wd, Wd), da = al - ca, db = b - cb, d = Math.hypot(da, db);
+  if (d >= r) return NaN;
+  let na, nb; if (d < 1e-4) { if (L - Math.abs(al) < Wd - Math.abs(b)) { na = Math.sign(al) || 1; nb = 0; } else { na = 0; nb = Math.sign(b) || 1; } } else { na = da / d; nb = db / d; }
+  const push = r - d + 0.01, wx = na * ux - nb * uz, wz = na * uz + nb * ux; P.x += wx * push; P.z += wz * push;
+  if (P === W.P) hitRec(wx, wz, push, vx, vz);
+  return al;
+}
+function carPush(P, r) {   // traffic is solid, and so is anything you left parked; a bus or car that runs into you stops
+  const far = P === WALK.P && WALK.mode !== 'walk' ? 10 : 8, now = performance.now();
   for (const pk of WALK.parked) {
-    if (Math.abs((pk.y || 0) - (P.y || 0)) > 1.5) continue;
-    const hx = Math.cos(pk.th), hz = Math.sin(pk.th), rx = P.x - pk.x, rz = P.z - pk.z, a = rx * hx + rz * hz, b = -rx * hz + rz * hx;
-    const ca = clamp(a, -pk.len / 2, pk.len / 2), cb = clamp(b, -pk.w / 2, pk.w / 2), da = a - ca, db = b - cb, d = Math.hypot(da, db);
-    if (d >= r || d < 1e-4) continue;
-    const push = r - d + 0.01, na = da / d, nb = db / d; P.x += (na * hx - nb * hz) * push; P.z += (na * hz + nb * hx) * push;
+    if (Math.abs((pk.y || 0) - (P.y || 0)) > 1.5 || Math.abs(pk.x - P.x) > far || Math.abs(pk.z - P.z) > far) continue;
+    pushOut(P, r, pk.x, pk.z, Math.cos(pk.th), Math.sin(pk.th), pk.len / 2, pk.w / 2, 0, 0);
   }
   const BA = BUSES && BUSES.im.visible ? BUSES.act : null;
-  if (BA && !WALK.ride) for (let q = 0; q < BA.length; q += 5) {   // the 12 m Janmarg buses (2.6 m wide)
-    const bx = BA[q + 1], bz = BA[q + 2], hx = BA[q + 3], hz = BA[q + 4]; if (Math.abs(bx - P.x) > 9 || Math.abs(bz - P.z) > 9) continue;
-    const rx = P.x - bx, rz = P.z - bz, a = rx * hx + rz * hz, b = -rx * hz + rz * hx;
-    const ca = clamp(a, -6.05, 6.05), cb = clamp(b, -1.3, 1.3), da = a - ca, db = b - cb, d = Math.hypot(da, db);
-    if (d >= r || (P.y || 0) > 3.4) continue;
-    let na, nb; if (d < 1e-4) { if (6.05 - Math.abs(a) < 1.3 - Math.abs(b)) { na = Math.sign(a) || 1; nb = 0; } else { na = 0; nb = Math.sign(b) || 1; } } else { na = da / d; nb = db / d; }
-    const push = r - d + 0.01; P.x += (na * hx - nb * hz) * push; P.z += (na * hz + nb * hx) * push;
+  if (BA && !WALK.ride && (P.y || 0) < 3.4) for (let q = 0; q < BA.length; q += 5) {   // the 12 m Janmarg buses (2.6 m wide)
+    const bx = BA[q + 1], bz = BA[q + 2]; if (Math.abs(bx - P.x) > 8 + far || Math.abs(bz - P.z) > 8 + far) continue;
+    const tr = BA[q], al = pushOut(P, r, bx, bz, BA[q + 3], BA[q + 4], 6.05, 1.3, tr.vx || 0, tr.vz || 0);
+    if (P === WALK.P && al === al && al > -3.5) tr.touch = now;   // touched you with its front or side: it stops (not when you hit its back)
   }
   const T = TRAF; if (!T || !T.shown) return;
   for (const c of T.cars) {
-    if (c.dead || Math.abs(c.x - P.x) > 8 || Math.abs(c.z - P.z) > 8) continue;
-    const rx = P.x - c.x, rz = P.z - c.z, a = rx * c.hx + rz * c.hz, b = -rx * c.hz + rz * c.hx;
-    const ca = clamp(a, -c.len / 2, c.len / 2), cb = clamp(b, -c.w / 2, c.w / 2), da = a - ca, db = b - cb, d = Math.hypot(da, db);
-    if (d >= r) continue;
-    let na, nb; if (d < 1e-4) { if (c.len / 2 - Math.abs(a) < c.w / 2 - Math.abs(b)) { na = Math.sign(a) || 1; nb = 0; } else { na = 0; nb = Math.sign(b) || 1; } } else { na = da / d; nb = db / d; }
-    const push = r - d + 0.01, wx = na * c.hx - nb * c.hz, wz = na * c.hz + nb * c.hx; P.x += wx * push; P.z += wz * push;
+    if (c.dead || Math.abs(c.x - P.x) > far || Math.abs(c.z - P.z) > far) continue;
+    const al = pushOut(P, r, c.x, c.z, c.hx, c.hz, c.len / 2, c.w / 2, c.v * c.hx, c.v * c.hz);
+    if (P === WALK.P && al === al && al > -c.len * 0.3) { c.touch = now; c.v = Math.min(c.v, 0.5); }
   }
 }
 
