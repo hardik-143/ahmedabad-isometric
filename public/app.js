@@ -2747,6 +2747,7 @@ function buildTrees(ch) {
     _e.set(0, hash1(i + ch.cx * 131 + ch.cy * 977) * 6.283, 0); _q.setFromEuler(_e);
     if (vr === 4) _s.set(s * 0.55, s * 1.5, s * 0.55); else _s.set(s, s * (0.9 + 0.2 * hash1(i * 3)), s);
     if (CLEAR_AREAS.length && CLEAR_AREAS.some((o) => o.inside(ch.ox + _p.x, ch.oz + _p.z))) _s.set(0, 0, 0);   // no trees in an open square
+    else if (ROADS && underDeck(ch.ox + _p.x, ch.oz + _p.z, 1.5 * s, false)) _s.set(0, 0, 0);   // nor under a bridge or flyover
     _m.compose(_p, _q, _s); im.setMatrixAt(slot[i], _m);
     tc[i * 4] = ch.ox + _p.x; tc[i * 4 + 1] = ch.oz + _p.z; tc[i * 4 + 2] = 0.3 * _s.x + 0.04; tc[i * 4 + 3] = 3.4 * _s.y;
     const c = TREE_COLS[vr]; const j = 0.88 + 0.22 * hash1(i * 17 + 3);
@@ -3864,7 +3865,7 @@ function buildRiverfront() {
   const rails = RL.tiles(RAILING, [wy, 1.5], { shadow: false });
   out.push(...rails); RIVER_FINE.push(...rails);
   // lamp posts on the upper promenade (none where a road crosses it, or under a bridge)
-  R.lamps = R.lamps.filter(([x, z]) => roadClearance(x, z, -1, 1.5) > 0.3);
+  R.lamps = R.lamps.filter(([x, z]) => roadClearance(x, z, -1, 1.5) > 0.3 && !underDeck(x, z, 1.5) && !nearPier(x, z, 1));
   if (R.lamps.length) {
     const g = globeLampGeo(), im = new THREE.InstancedMesh(g, VEHMAT, R.lamps.length), m4 = new THREE.Matrix4();
     R.lamps.forEach(([x, z], i) => { m4.makeTranslation(x, 0, z); im.setMatrixAt(i, m4); });
@@ -4010,6 +4011,7 @@ function buildRiverProps() {
         // never on another road (the other half of a split road, a slip road) or under a flyover, nor in the gap between the
         // two halves of a split road: only on the kerb of this road, with no other road within 2 m
         if (roadClearance(px, pz, -1, 2) < 0.45 || roadClearance(px, pz, i, 2) < 2) continue;
+        if (underDeck(px, pz, 2.5) || nearPier(px, pz, 1.5)) continue;   // a 9 m light under a bridge would come up through it
         taken.add(key); lights.push([px, pz, -nx, -nz]); PROP_COL.circ.push([px, pz, 0.16, 9]);
       }
       acc = ((acc - L) % 32 + 32) % 32;
@@ -4068,24 +4070,38 @@ let CLEAR = null;
 function clearIdx() {
   if (CLEAR) return CLEAR;
   const C = 40, D = [], P = [], gd = new Map(), gp = new Map(), RD = ROADS;
+  if (!RD) return { C, D, P, gd, gp };   // too early: asked again once the roads are in
   const put = (M, id, x0, z0, x1, z1) => { for (let a = Math.floor(x0 / C); a <= Math.floor(x1 / C); a++) for (let b = Math.floor(z0 / C); b <= Math.floor(z1 / C); b++) { const k = colKey(a, b); let L = M.get(k); if (!L) M.set(k, (L = [])); L.push(id); } };
   if (RD) for (let i = 0; i < RD.n; i++) {
     if (!RD.br[i]) continue;
     const p0 = RD.start[i], L = RD.lens[i], hw = RD.hw[i] / 10;
     for (let j = 0; j < L - 1; j++) {
       if (Math.max(RD.zp[p0 + j], RD.zp[p0 + j + 1]) < 0.25) continue;   // at grade: that is road, not a deck over you
-      const ax = RD.xy[(p0 + j) * 2] * 0.5, az = RD.xy[(p0 + j) * 2 + 1] * 0.5, bx = RD.xy[(p0 + j + 1) * 2] * 0.5, bz = RD.xy[(p0 + j + 1) * 2 + 1] * 0.5, m = hw + 4;
-      put(gd, D.length / 5, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m); D.push(ax, az, bx, bz, hw);
+      // the whole deck: roadway, its footpaths and the parapet (measuring the roadway alone let a lamp stand under a footpath)
+      const w = hw + Math.max(RD.sw[i] / 10, 0.6) + 0.3;
+      const ax = RD.xy[(p0 + j) * 2] * 0.5, az = RD.xy[(p0 + j) * 2 + 1] * 0.5, bx = RD.xy[(p0 + j + 1) * 2] * 0.5, bz = RD.xy[(p0 + j + 1) * 2 + 1] * 0.5, m = w + 6;
+      put(gd, D.length / 6, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m); D.push(ax, az, bx, bz, w, 0);
+    }
+  }
+  // the elevated metro: its viaduct is a deck too (marked 1, so a tree, which stays below it, can leave it out)
+  if (TR && TR.metro) for (const M of TR.metro.corr || []) {
+    const Pm = M.pts, n = Pm.length / 2;
+    for (let j = 0; j < n - 1; j++) {
+      if (M.ug[j] || M.ug[j + 1] || Math.max(M.rl[j], M.rl[j + 1]) < 3) continue;
+      const ax = Pm[j * 2], az = Pm[j * 2 + 1], bx = Pm[j * 2 + 2], bz = Pm[j * 2 + 3], w = 5.2, m = w + 6;
+      put(gd, D.length / 6, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m); D.push(ax, az, bx, bz, w, 1);
     }
   }
   for (const [px, pz] of META.piers || []) { put(gp, P.length / 3, px - 6, pz - 6, px + 6, pz + 6); P.push(px, pz, 1.25); }
   if (TR && TR.metro) for (const [px, pz] of TR.metro.piers) { put(gp, P.length / 3, px - 6, pz - 6, px + 6, pz + 6); P.push(px, pz, 1.45); }
   return (CLEAR = { C, D, P, gd, gp });
 }
-function underDeck(x, z, pad = 0) {   // under a bridge or flyover deck (within pad metres of its edge)
+// under a bridge, flyover or metro deck (within pad metres of its edge); metro: false leaves the metro viaduct out
+function underDeck(x, z, pad = 0, metro = true) {
   const Q = clearIdx(), L = Q.gd.get(colKey(Math.floor(x / Q.C), Math.floor(z / Q.C))); if (!L) return false;
   for (const id of L) {
-    const o = id * 5, ax = Q.D[o], az = Q.D[o + 1], dx = Q.D[o + 2] - ax, dz = Q.D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
+    const o = id * 6; if (!metro && Q.D[o + 5]) continue;
+    const ax = Q.D[o], az = Q.D[o + 1], dx = Q.D[o + 2] - ax, dz = Q.D[o + 3] - az, l2 = dx * dx + dz * dz || 1e-6;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
     if (Math.hypot(x - ax - dx * t, z - az - dz * t) < Q.D[o + 4] + pad) return true;
   }
@@ -6184,7 +6200,7 @@ function buildSignals() {
       let px = 0, pz = 0, ok = false;
       for (const back of [4.9, 7.5, 10.5, 14]) {
         px = sx + dx * back + Lx * (hw + 0.9); pz = sz + dz * back + Lz * (hw + 0.9);
-        if (roadClearance(px, pz, -1, 2) >= 0.35) { ok = true; break; }
+        if (roadClearance(px, pz, -1, 2) >= 0.35 && !underDeck(px, pz, 1) && !nearPier(px, pz, 1)) { ok = true; break; }
       }
       if (!ok) continue;
       const tall = hw >= 5;
