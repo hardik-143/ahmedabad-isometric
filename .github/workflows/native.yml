@@ -1,20 +1,87 @@
 name: native-proof
+# The Godot proof of the riverfront area (native/): import, screenshots on the runner (software GL and software Vulkan,
+# printed into the log), and two Android APKs (Vulkan "Mobile" renderer, and OpenGL "Compatibility"), kept as artifacts.
+# A commit message with [deliver] also puts the APKs on the native-apk branch.
 on:
   push:
     branches: [native-proof]
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 env:
   GODOT: 4.7.2-stable
+  GODOT_DIR: /home/runner/godot
 jobs:
-  tools:
-    # the Godot editor (Linux) and its export templates, kept as artifacts so the same build can be used elsewhere
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Download Godot
+      - uses: actions/checkout@v4
+
+      - name: Godot (cached)
+        id: gcache
+        uses: actions/cache@v4
+        with: { path: /home/runner/godot, key: 'godot-${{ env.GODOT }}-v2' }
+      - name: Download Godot and its export templates
+        if: steps.gcache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p out
-          curl -sL -o out/godot.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
-          ls -la out
+          mkdir -p $GODOT_DIR && cd $GODOT_DIR
+          curl -sSfL -o g.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
+          unzip -q g.zip && rm g.zip && mv Godot_v${GODOT}_linux.x86_64 godot && chmod +x godot
+          curl -sSfL -o t.tpz https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz
+          unzip -q t.tpz && rm t.tpz
+          ls -la . templates | head -40
+      - name: Set up Godot
+        run: |
+          V=$(echo $GODOT | sed 's/-/./')
+          mkdir -p ~/.local/share/godot/export_templates/$V
+          cp -r $GODOT_DIR/templates/* ~/.local/share/godot/export_templates/$V/
+          echo "$GODOT_DIR" >> $GITHUB_PATH
+          $GODOT_DIR/godot --version
+
+      - name: Data and shaders
+        run: |
+          cd native/godot && mkdir -p data && tar -xJf ../data/data.tar.xz -C data
+          python3 ../tools/shaders.py data shaders/gen
+          du -sh data; ls shaders/gen | wc -l
+      - name: Import
+        run: cd native/godot && timeout 900 godot --headless --import 2>&1 | grep -v "^\s*$" | tail -60
+
+      - name: Screenshots, software GL (Compatibility renderer)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri > /dev/null 2>&1 || true
+          cd native/godot
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1280x720 -- --shots=/tmp/shots/gl 2>&1 | grep -v "^\s*$" | head -300 || true
+      - name: Screenshots, software Vulkan (Mobile renderer)
+        run: |
+          cd native/godot
+          timeout 1200 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-method mobile --rendering-driver vulkan --resolution 1280x720 -- --shots=/tmp/shots/vk 2>&1 | grep -v "^\s*$" | head -300 || true
+      - name: Print the screenshots
+        run: |
+          for f in /tmp/shots/*/*.jpg; do n=$(echo $f | sed 's|/tmp/shots/||'); echo "SHOT $n $(stat -c %s $f)"; base64 -w 3000 $f | sed "s|^|B64 $n |"; done || true
+
+      - name: Debug keystore (kept between runs, so a new build installs over the last one)
+        uses: actions/cache@v4
+        with: { path: /home/runner/debug.keystore, key: android-debug-keystore-v1 }
+      - name: Export the APKs
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          [ -f /home/runner/debug.keystore ] || keytool -genkeypair -keystore /home/runner/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p build
+          cd native/godot
+          timeout 900 godot --headless --export-debug "Android" ../../build/amdavad-native-vulkan.apk 2>&1 | grep -v "^\s*$" | tail -40
+          timeout 900 godot --headless --export-debug "AndroidGL" ../../build/amdavad-native-gl.apk 2>&1 | grep -v "^\s*$" | tail -20
+          ls -la ../../build
       - uses: actions/upload-artifact@v4
-        with: { name: godot-linux, path: out/godot.zip, retention-days: 7, compression-level: 0 }
+        with: { name: amdavad-native-apks, path: build/*.apk, retention-days: 14, compression-level: 0 }
+      - name: Deliver (commit message has [deliver])
+        if: contains(github.event.head_commit.message, '[deliver]')
+        run: |
+          cd build && git init -q -b native-apk && git add *.apk
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "APKs from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" native-apk

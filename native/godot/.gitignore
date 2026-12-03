@@ -1,0 +1,4 @@
+shaders/gen/
+shaders/common.gdshaderinc
+data/
+.godot/
