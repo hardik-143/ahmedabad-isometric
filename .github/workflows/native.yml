@@ -1,0 +1,15 @@
+name: native-proof
+on:
+  push:
+    branches: [native-proof]
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Godot and Android SDK on the runner
+        run: |
+          curl -sL https://api.github.com/repos/godotengine/godot/releases/latest | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['tag_name']); [print(a['name'], a['size']) for a in d['assets'] if 'linux.x86_64' in a['name'] or 'export_templates' in a['name']]"
+          echo "ANDROID_HOME=$ANDROID_HOME"; ls $ANDROID_HOME | head; ls $ANDROID_HOME/build-tools | tail -3; ls $ANDROID_HOME/platforms | tail -3
+          java -version 2>&1 | head -2; ls /usr/lib/jvm | head
