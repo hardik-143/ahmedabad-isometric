@@ -4,12 +4,17 @@ on:
     branches: [native-proof]
     paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
+env:
+  GODOT: 4.7.2-stable
 jobs:
-  probe:
+  tools:
+    # the Godot editor (Linux) and its export templates, kept as artifacts so the same build can be used elsewhere
     runs-on: ubuntu-latest
     steps:
-      - name: Godot and Android SDK on the runner
+      - name: Download Godot
         run: |
-          curl -sL https://api.github.com/repos/godotengine/godot/releases/latest | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['tag_name']); [print(a['name'], a['size']) for a in d['assets'] if 'linux.x86_64' in a['name'] or 'export_templates' in a['name']]"
-          echo "ANDROID_HOME=$ANDROID_HOME"; ls $ANDROID_HOME | head; ls $ANDROID_HOME/build-tools | tail -3; ls $ANDROID_HOME/platforms | tail -3
-          java -version 2>&1 | head -2; ls /usr/lib/jvm | head
+          mkdir -p out
+          curl -sL -o out/godot.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: godot-linux, path: out/godot.zip, retention-days: 7, compression-level: 0 }
