@@ -125,6 +125,18 @@ body.walking #tools,body.walking #search,body.walking #results,body.walking #sta
 #wkPrompt b{color:#ff9a2e} #wkPrompt small{display:block;margin-top:3px;font:600 12px Barlow,sans-serif;opacity:.75;letter-spacing:.04em}
 #wkHint{position:fixed;left:50%;top:70px;transform:translateX(-50%);font:500 13px Barlow,sans-serif;color:#fff;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.8);white-space:nowrap;z-index:20;pointer-events:none}
 #wkHint b{background:rgba(255,255,255,.16);border-radius:4px;padding:0 5px;font-weight:700}
+#job{display:none;position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:44;align-items:center;gap:10px;max-width:calc(100vw - 360px);
+  background:rgba(10,12,16,.8);border:1px solid rgba(255,197,61,.45);border-radius:12px;padding:6px 8px 6px 6px;color:#fff;font:600 15px Barlow,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+body.walking #job.show{display:flex}
+#job .k{flex:none;font:400 24px/1 'Bebas Neue',sans-serif;letter-spacing:.05em;color:#1b1206;background:#ffc53d;border-radius:8px;padding:5px 9px 3px;min-width:46px;text-align:center}
+#job .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #job .t b{color:#ffc53d}
+#job button{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:700 15px Barlow,sans-serif;cursor:pointer}
+#job button:hover{background:rgba(255,255,255,.18)}
+#job.bus{border-color:rgba(76,195,255,.5)} #job.bus .k{background:#4cc3ff} #job.bus .t b{color:#7fd6ff}
+#job.hurry .k{background:#ff6a3d;animation:jobPulse .6s ease-in-out infinite alternate} #job.late .k{background:#d8332b;color:#fff}
+@keyframes jobPulse{to{transform:scale(1.08)}}
+html.touch #job{top:8px;font-size:13px;max-width:calc(100vw - 250px)} html.touch #job .k{font-size:20px} html.touch #job button{width:34px;height:34px}
+html.port #job{top:168px;max-width:calc(100vw - 24px)}
 #wkToast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:#ff9a2e;color:#1b1206;font:700 14px Barlow,sans-serif;padding:8px 14px;border-radius:10px;z-index:45;opacity:0;transition:opacity .25s;pointer-events:none}
 body.walking #wkToast{display:block} #wkToast.show{opacity:1}
 #avPanel{position:fixed;right:18px;top:50%;transform:translateY(-50%);width:330px;max-height:86vh;overflow:auto;background:rgba(14,17,22,.9);backdrop-filter:blur(10px);border:1px solid var(--line);

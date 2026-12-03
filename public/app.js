@@ -3172,6 +3172,13 @@ function drawRadar(Q) {
     rctx.save(); rctx.setTransform(1, 0, 0, 1, 0, 0); rctx.drawImage(L[0], 0, 0); rctx.drawImage(L[1], 0, 0); rctx.restore();
   }
   rctx.restore();
+  // a delivery's destination (or the stall to collect it from): a yellow dot, held on the rim when it is further away
+  const JT = WALK.on && jobTarget();
+  if (JT) {
+    const [ax, az] = mapXY(JT.x, JT.z), ca = Math.cos(view.az), sa = Math.sin(view.az), ux = (ax - px) * s, uz = (az - pz) * s;
+    let rx = ux * ca - uz * sa, ry = ux * sa + uz * ca; const l = Math.hypot(rx, ry), lim = R / 2 - 12; if (l > lim) { rx *= lim / l; ry *= lim / l; }
+    rctx.beginPath(); rctx.arc(R / 2 + rx, R / 2 + ry, 9, 0, Math.PI * 2); rctx.fillStyle = '#ffc53d'; rctx.fill(); rctx.lineWidth = 3; rctx.strokeStyle = '#1b1206'; rctx.stroke();
+  }
   // player marker
   rctx.save(); rctx.translate(R / 2, R / 2);
   rctx.beginPath(); rctx.moveTo(0, -15); rctx.lineTo(11, 12); rctx.lineTo(0, 6); rctx.lineTo(-11, 12); rctx.closePath();
@@ -3262,7 +3269,7 @@ function openBigMap() {
   const [w] = bmArea(); BM.cx = F.x; BM.cz = F.z; BM.s = w / 4000; bmClamp(); bmDraw();
 }
 function bmClose() { bigmap.classList.remove('show'); }
-function bmGo(T) { if (eatHold()) { eatBlock(true); return; } bmClose(); travelTo(T); }   // eating: the map stays open, you stay put
+function bmGo(T) { if (eatHold()) { eatBlock(true); return; } if (JOB.cur) { toast('Finish the delivery first, or cancel it (✕ on the banner)'); return; } bmClose(); travelTo(T); }   // eating: the map stays open, you stay put
 function bmZoom(f, px, py) {   // zoom by f about a screen point (css px), keeping the world point under it in place
   const [wx, wz] = px == null ? [BM.cx, BM.cz] : bmToWorld(px, py);
   BM.s *= f; bmClamp();
@@ -3279,6 +3286,7 @@ function travelPlaces() {
 function travelTo(T) {
   const W = WALK; if (!W.on) return;
   if (eatHold()) { eatBlock(true); return; }   // eating, or carrying a plate: finish first (the map stays open to look round)
+  if (JOB.cur) { toast('Finish the delivery first, or cancel it (✕ on the banner)'); return; }
   if (W.ride) W.ride = null;
   if (W.panel) closeAvatar();
   const [sx, sz] = T.face ? [T.x, T.z] : findSpawn(T.x, T.z), P = W.P;
@@ -5065,11 +5073,208 @@ function stepSeat(dt) {   // seated: three bites, then the plate is empty; movin
   const [f, s] = moveInput(); if (!W.food && (jq || Math.abs(f) > 0.3 || Math.abs(s) > 0.3)) { mkStand(); eatUI(); }
   P.v = 0;
 }
-function carryPose() {   // both hands under the plate in front of you
-  const W = WALK, C = W.av; if (!W.food || W.seat || W.mode !== 'walk' || !C || !C.mixer) return;
+function carryPose() {   // both hands under the plate (or a delivery's parcel) in front of you
+  const W = WALK, C = W.av; if (!(W.food || (JOB.cur && JOB.cur.phase === 'go')) || W.seat || W.mode !== 'walk' || !C || !C.mixer) return;
   W.holder.updateMatrixWorld(true);
   armTo(C, W.holder, 'L', toHolder(W.holder, 0.36, 1.03, -0.13), true);
   armTo(C, W.holder, 'R', toHolder(W.holder, 0.36, 1.03, 0.13), true);
+}
+// ================================================================ jobs: deliveries from Manek Chowk
+// Two counters at the market's south end. The yellow one: food delivery. Take an order (E), collect it from the stall that
+// made it (E) and take it to the customer, on foot, on your own scooter or by bus: the parcel goes with you. The blue one:
+// Janmarg courier. Go to the nearest BRTS station and take a bus; the conductor hands you a parcel; get off at the next
+// stop and take it to the address near there. You are paid on the doorstep: a fare by distance plus a tip for the time
+// left on the clock (it runs from when you have the parcel and are on your feet); late, the customer pays half. While you
+// have a job the map won't send you anywhere (X, or the cross on the banner, cancels it).
+const JOB_DESKS = [
+  { kind: 'food', x: 1397.4, z: 1301.6, col: '#ffc53d', say: '<b>E</b> take a delivery order<small>Collect it from the stall, deliver it before the clock runs out</small>' },
+  { kind: 'bus', x: 1391.2, z: 1301.6, col: '#4cc3ff', say: '<b>E</b> take a Janmarg courier job<small>Ride a BRTS bus one stop, deliver the parcel from there</small>' },
+];
+const JOB = { cur: null, fx: null, desks: null, box: null, uiT: 0, places: null };
+function curbPoint(x, z) {   // the footpath of the nearest road, on the side facing (x, z) (findSpawn without moving the collision)
+  const i = nearestRoad(x, z), R = ROADS; if (i < 0) return [x, z, -1];
+  const p0 = R.start[i], c = R.lens[i]; let bd = 1e18, bx = x, bz = z, nx = 0, nz = 1;
+  for (let j = 0; j < c - 1; j++) {
+    const ax = R.xy[(p0 + j) * 2] * 0.5, az = R.xy[(p0 + j) * 2 + 1] * 0.5, dx = R.xy[(p0 + j + 1) * 2] * 0.5 - ax, dz = R.xy[(p0 + j + 1) * 2 + 1] * 0.5 - az, l2 = dx * dx + dz * dz || 1;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), qx = ax + dx * t, qz = az + dz * t, d = (qx - x) ** 2 + (qz - z) ** 2;
+    if (d < bd) { bd = d; bx = qx; bz = qz; const l = Math.sqrt(l2); nx = -dz / l; nz = dx / l; }
+  }
+  const off = R.hw[i] / 10 + Math.max(0.9, R.sw[i] / 20), sd = ((x - bx) * nx + (z - bz) * nz) >= 0 ? 1 : -1;
+  return [bx + nx * off * sd, bz + nz * off * sd, i];
+}
+const roadNameOf = (i) => (i >= 0 && ROADS.name[i] !== 65535 ? META.roadNames[ROADS.name[i]] : null);
+function doorsNear(x0, z0, r0, r1, n) {   // doors on named streets r0..r1 m from a point, one a street
+  const out = [], seen = new Set();
+  for (let k = 0; k < 40 && out.length < n; k++) {
+    const a = k * 2.399, r = r0 + (k * 97) % (r1 - r0), [x, z, i] = curbPoint(x0 + Math.cos(a) * r, z0 + Math.sin(a) * r), nm = roadNameOf(i);
+    if (!nm || seen.has(nm) || waterAt(x, z)) continue;
+    seen.add(nm); out.push({ name: `a house on ${nm}`, x, z });
+  }
+  return out;
+}
+function jobPlaces() {   // food customers: the old city's landmarks 250 m to 1.1 km from the market, and doors round it
+  if (JOB.places) return JOB.places;
+  const D = JOB_DESKS[0], out = [];
+  for (const l of META.landmarks) {
+    const d = Math.hypot(l.x - D.x, l.z - D.z); if (d < 250 || d > 1100 || l.kind === 'river' || l.kind === 'lake') continue;
+    const [x, z] = curbPoint(l.x, l.z); out.push({ name: l.name, x, z });
+  }
+  return (JOB.places = out.concat(doorsNear(D.x, D.z, 260, 680, 6)));
+}
+function jobMarks() {   // a beam of light and a ring where to go, and an arrow over your head pointing to it
+  if (JOB.fx) return JOB.fx;
+  const mat = (o) => new THREE.MeshBasicMaterial({ color: '#ffc53d', transparent: true, depthWrite: false, fog: false, ...o });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 70, 14, 1, true), mat({ opacity: 0.28, side: THREE.DoubleSide }));
+  beam.position.y = 35;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.1, 40).rotateX(-Math.PI / 2), mat({ opacity: 0.7 }));
+  ring.position.y = 0.06;
+  const mark = new THREE.Group(); mark.add(beam, ring);
+  const sh = new THREE.Shape([[0, 0.5], [0.34, 0.02], [0.13, 0.02], [0.13, -0.36], [-0.13, -0.36], [-0.13, 0.02], [-0.34, 0.02]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2 + 0.55), mat({ opacity: 0.95, depthTest: false, side: THREE.DoubleSide }));
+  for (const o of [beam, ring, arrow]) o.renderOrder = 14;
+  mark.visible = arrow.visible = false; scene.add(mark, arrow);
+  return (JOB.fx = { mark, arrow, ring, mats: [beam.material, ring.material, arrow.material] });
+}
+function jobBox() {   // the parcel: a cardboard box with a red band
+  if (JOB.box) return JOB.box;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.28), new THREE.MeshLambertMaterial({ color: '#b98a57' })));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.205, 0.07), new THREE.MeshLambertMaterial({ color: '#c8322b' })));
+  g.traverse((o) => { o.renderOrder = 12; o.castShadow = true; });
+  return (JOB.box = g);
+}
+function jobDesks() {   // each counter's sign: a parcel turning over a ring in the counter's colour
+  if (JOB.desks) return JOB.desks;
+  JOB.desks = JOB_DESKS.map((D) => {
+    const g = new THREE.Group(), b = jobBox().clone(); b.scale.setScalar(2.2); b.position.y = 1.5; g.add(b);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: D.col, transparent: true, opacity: 0.6, depthWrite: false }));
+    ring.position.y = 0.06; ring.renderOrder = 14; g.add(ring);
+    g.position.set(D.x, 0, D.z); g.userData.box = b; g.visible = false; scene.add(g); return g;
+  });
+  return JOB.desks;
+}
+const deskNear = (P) => JOB_DESKS.find((D) => Math.hypot(P.x - D.x, P.z - D.z) < 2.0);
+function brtsNearest(x, z) { let best = null, bd = 1e9; if (TR && TR.brts) for (const s of TR.brts.stations) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } } return best; }
+function jobTarget() {
+  const J = JOB.cur; if (!J) return null;
+  if (J.phase === 'pick') { const s = J.st; return { x: s.x + s.fx * 1.9, z: s.z + s.fz * 1.9 }; }
+  if (J.phase === 'station') return J.A;
+  if (J.phase === 'bus') return J.B || J.A;
+  return J.to;
+}
+const jobFare = (d, extra = 0) => Math.max(60, Math.round((50 + extra + d * 0.16) / 10) * 10);
+const jobClock = (d) => Math.round(d * 1.35 / 3.6 + 30);   // a brisk walk with its corners, and half a minute in hand
+function jobStart(D) {
+  if (D.kind === 'food') {
+    if (!MKC.stalls.length) return;
+    const st = MKC.stalls[(Math.random() * MKC.stalls.length) | 0], P = jobPlaces(), to = P[(Math.random() * P.length) | 0];
+    const d = Math.hypot(to.x - D.x, to.z - D.z);
+    JOB.cur = { kind: 'food', st, what: titleCase(st.en), to, phase: 'pick', t: 0, T: jobClock(d), fare: jobFare(d) };
+    toast(`Order! Collect the ${JOB.cur.what} from its stall`);
+  } else {
+    const A = brtsNearest(D.x, D.z); if (!A) { toast('The buses are not running yet: try again in a moment'); return; }
+    JOB.cur = { kind: 'bus', what: 'Parcel', A, phase: 'station', t: 0 };
+    toast(`Courier job! Take a Janmarg bus from ${A.n}`);
+  }
+  sndTone(660, 880, 0.12, 'triangle', 0.08); jobUI(true);
+}
+function jobCarry(to, msg) {   // you have the parcel: the clock starts
+  const J = JOB.cur, F = walkFocus(), d = Math.hypot(to.x - F.x, to.z - F.z);
+  Object.assign(J, { to, phase: 'go', t: 0, T: jobClock(d), fare: J.fare || jobFare(d, J.kind === 'bus' ? 90 : 0) });
+  WALK.holder.add(jobBox());
+  toast(`${msg}: ${fmtClock(J.T)} on the clock`); sndTone(660, 880, 0.12, 'triangle', 0.08); jobUI(true);
+}
+function jobClear() {
+  JOB.cur = null; if (JOB.box) JOB.box.removeFromParent();
+  if (JOB.fx) JOB.fx.mark.visible = JOB.fx.arrow.visible = false;
+  jobUI(true);
+}
+function jobCancel() { if (!JOB.cur) return; jobClear(); toast('Job cancelled'); }
+function jobDone() {
+  const J = JOB.cur, left = J.T - J.t, late = left < 0;
+  const tip = late ? 0 : Math.round(J.fare * 0.6 * left / J.T / 10) * 10, pay = late ? Math.round(J.fare / 20) * 10 : J.fare + tip;
+  addCash(pay); ACC.pf.jobs = (ACC.pf.jobs || 0) + 1; saveProfile();
+  hudPop(late ? 'Late delivery' : 'Delivered!', 'area');
+  toast(late ? `Late! The customer paid half: ${fmtINR(pay)}` : tip ? `Delivered! ${fmtINR(J.fare)} + ${fmtINR(tip)} tip` : `Delivered! ${fmtINR(J.fare)}`);
+  jobClear();
+}
+const fmtClock = (t) => { const s = Math.max(0, Math.ceil(t)); return `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`; };
+function jobPrompt() {
+  const W = WALK, P = W.P; if (W.ride || W.seat || !MKC.meshes) return '';
+  const J = JOB.cur;
+  if (!J) { const D = W.mode === 'walk' && !W.food && deskNear(P); return D ? D.say : ''; }
+  if (J.kind === 'food' && W.mode === 'walk' && mkStallNear(P) === J.st) return J.phase === 'pick' ? `<b>E</b> collect the order: <b>${J.what}</b>` : `Take it to <b>${J.to.name}</b>`;
+  return '';
+}
+function jobAct() {
+  const W = WALK, P = W.P; if (W.ride || W.seat || W.mode !== 'walk') return false;
+  const J = JOB.cur, D = !J && !W.food && MKC.meshes && deskNear(P);
+  if (D) { jobStart(D); return true; }
+  if (J && J.phase === 'pick' && mkStallNear(P) === J.st) { jobCarry(J.to, `Take it to ${J.to.name}`); return true; }
+  return false;
+}
+function busNextStop(R) {   // the stop after the one the bus is at (or last left)
+  const p = R.pose, tr = R.nx && R.nx.tr; if (!p || !tr || !tr.bay) return null;
+  let nk = p.k + 1; while (nk < tr.bay.length && tr.bay[nk] < 0) nk++;
+  return nk < tr.bay.length ? TR.brts.stations[tr.bay[nk] >> 2] : null;
+}
+function stepJob(dt) {
+  const W = WALK, P = W.P, J = JOB.cur;
+  const near = MKC.meshes && Math.hypot(P.x - JOB_DESKS[0].x, P.z - JOB_DESKS[0].z) < 220;
+  if (near || JOB.desks) for (const g of jobDesks()) {
+    g.visible = !!(near && !J); if (!g.visible) continue;
+    const b = g.userData.box; b.rotation.y += dt * 1.6; b.position.y = 1.5 + Math.sin(performance.now() / 400) * 0.08; g.position.y = groundAt(g.position.x, g.position.z, P.y);
+  }
+  if (!J) return;
+  if (J.kind === 'bus') {
+    const R = W.ride;
+    if (J.phase === 'station' && R && R.kind === 'bus' && R.phase === 'ride' && R.pose) {   // on board: the conductor's parcel
+      J.B = busNextStop(R); J.phase = 'bus'; WALK.holder.add(jobBox());
+      toast(J.B ? `The conductor hands you a parcel: get off at ${J.B.n}` : 'The conductor hands you a parcel: get off at the next stop'); jobUI(true);
+    } else if (J.phase === 'bus' && !R) {   // off the bus: the address is near the stop it was meant for
+      const B = J.B || brtsNearest(P.x, P.z), off = Math.hypot(P.x - B.x, P.z - B.z) > 80, doors = doorsNear(B.x, B.z, 180, 450, 4);
+      const to = doors.length ? doors[(Math.random() * doors.length) | 0] : { name: `${B.n} BRTS`, x: B.x + B.ux * 34, z: B.z + B.uz * 34 };
+      jobCarry(to, off ? `Wrong stop! The parcel is for ${to.name}, near ${B.n}` : `Take the parcel to ${to.name}`);
+    }
+  }
+  const F = jobMarks(), T = jobTarget(), foc = walkFocus();
+  if (J.phase === 'go' || J.phase === 'bus') {
+    if (J.phase === 'go') J.t += dt;
+    const box = JOB.box;   // in your hands on foot; on the back of a cycle or scooter; on the seat of an auto
+    if (W.mode === 'walk') box.position.set(0.4, 1.0, 0); else if (W.mode === 'auto') box.position.set(0.15, 0.95, 0.42); else box.position.set(-0.62, 0.86, 0);
+    if (J.phase === 'go' && !W.ride && Math.hypot(P.x - T.x, P.z - T.z) < 3.2) { jobDone(); return; }
+  }
+  const col = J.kind === 'bus' && J.phase !== 'go' ? '#4cc3ff' : '#ffc53d';
+  for (const m of F.mats) m.color.set(col);
+  F.mark.visible = true; F.mark.position.set(T.x, groundAt(T.x, T.z, (foc.y || P.y || 0) + 1), T.z);
+  F.ring.material.opacity = 0.45 + 0.3 * Math.sin(performance.now() / 260);
+  const dx = T.x - foc.x, dz = T.z - foc.z;
+  F.arrow.visible = Math.hypot(dx, dz) > 6 && !W.ride;
+  if (F.arrow.visible) { F.arrow.position.set(P.x, (P.y || 0) + (W.mode === 'walk' ? 2.3 : 2.5), P.z); F.arrow.rotation.set(0, Math.atan2(dx, dz), 0); }
+  if ((JOB.uiT -= dt) <= 0) { JOB.uiT = 0.25; jobUI(); }
+}
+function jobUI(force) {
+  let e = $('job');
+  if (!e) {
+    e = document.createElement('div'); e.id = 'job'; e.innerHTML = '<span class="k"></span><span class="t"></span><button type="button" aria-label="Cancel the job">✕</button>';
+    e.querySelector('button').onclick = (ev) => { ev.stopPropagation(); jobCancel(); };
+    document.body.appendChild(e);
+  }
+  const J = JOB.cur; e.classList.toggle('show', !!J && WALK.on); if (!J) return;
+  const T = jobTarget(), F = walkFocus(), m = Math.round(Math.hypot(T.x - F.x, T.z - F.z));
+  const dist = m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m', K = e.querySelector('.k'), X = e.querySelector('.t');
+  e.classList.toggle('bus', J.kind === 'bus' && J.phase !== 'go');
+  if (J.phase !== 'go') {
+    e.classList.remove('late', 'hurry');
+    if (J.phase === 'pick') { K.textContent = 'Order'; X.innerHTML = `Collect the <b>${J.what}</b> · ${dist}`; }
+    else if (J.phase === 'station') { K.textContent = 'Courier'; X.innerHTML = `Take a Janmarg bus from <b>${J.A.n}</b> · ${dist}`; }
+    else { K.textContent = 'Courier'; X.innerHTML = J.B ? `Get off at <b>${J.B.n}</b> · ${dist}` : 'Get off at the next stop'; }
+    return;
+  }
+  const left = J.T - J.t;
+  K.textContent = left < 0 ? 'Late' : fmtClock(left);
+  X.innerHTML = `<b>${J.what}</b> to <b>${J.to.name}</b> · ${dist}`;
+  e.classList.toggle('late', left < 0); e.classList.toggle('hurry', left >= 0 && left < 20);
 }
 // Manek Chowk on the map's go-straight-to list: you arrive at the market's south end, looking up the aisle
 let LOVE_AT = null, MANEK = { spawn: [1394.3, 1302.5], face: [1393.6, 1278] };   // where the I love Amdavad sign stands and the way it reads (players start in front of it)
@@ -8751,7 +8956,7 @@ function enterWalk(x, z) {
 function exitWalk() {
   const W = WALK; if (!W.on || CFG.start) return;   // on foot only: there is no map to go back to
   if (document.pointerLockElement) document.exitPointerLock();
-  mkLeave(); icRelease();
+  mkLeave(); icRelease(); if (JOB.cur) jobClear();
   ACC.pf.last = [Math.round(W.P.x), Math.round(W.P.z)]; saveProfile(true);
   W.on = false; W.ride = null; W.holder.visible = false; closeAvatar(); bigmap.classList.remove('show'); pedPoolRelease(); $('wkPop').classList.remove('show'); stepDress();
   scene.fog.near = 1e7; scene.fog.far = 2e7;
@@ -8809,6 +9014,7 @@ function exitVehicle() {
 }
 function act() {   // E: buy / sit / stand at Manek Chowk; board, get off, or cancel waiting
   const W = WALK, R = W.ride;
+  if (!R && jobAct()) return;
   if (!R && mkAct()) return;
   if (!R && eatBusy()) return;
   if (!R) {
@@ -9056,7 +9262,7 @@ function stepWalk(dt) {
     if (R.phase === 'wait') standStill(dt);
   } else {
     const ns = W.mode === 'walk' ? nearStation(P.x, P.z) : null, nv = W.mode === 'walk' && !ns ? nearVehicle() : null;
-    const mkp = mkPrompt();
+    const mkp = jobPrompt() || mkPrompt();
     $('wkPrompt').innerHTML = mkp ? mkp : ns ? `<b>E</b> ${ns.kind === 'metro' ? 'take the Metro from' : 'wait for a Janmarg bus at'} <b>${ns.s.n}</b>`
       : nv ? `<b>F</b> get on the <b>${nv.c ? (nv.c.t === 3 ? 'auto rickshaw' : 'scooter') : nv.pk.kind === 'auto' ? 'auto rickshaw' : 'scooter'}</b>` : '';
     if (W.seat) stepSeat(dt); else if (W.mode === 'walk') stepFoot(dt, spec); else stepVehicle(dt, spec);
@@ -9082,7 +9288,7 @@ function stepWalk(dt) {
   if (W.av && W.av.mixer && !W.seat) W.av.mixer.update(dt);
   if (W.seat && W.av && W.av.mixer) seatPose(W.av, W.holder, W.seat.ph); else { carryPose(); stepPunch(dt); }
   if (W.food) W.food.mesh.visible = W.mode === 'walk' && !W.ride;
-  stepCash(dt);
+  stepCash(dt); stepJob(dt);
   if (W.mode === 'walk' && W.inJump && W.av && W.av.mixer && !W.ride) airPose(W.av, clamp((P.y - groundAt(P.x, P.z, P.y)) / 0.45, 0, 1), Math.abs(P.v) > 3);
   if (W.av && W.av.mixer && W.mode !== 'walk' && !W.ride && (W.mode === 'cycle' || (W.rideMesh && W.rideMesh.userData.own))) ridePose(W.av, W.mode, W.crank || 0);
   chLightStep(); treeLod(dt);
@@ -9716,6 +9922,7 @@ function walkKey(e, k) {
   if (k === 'capslock') { WALK.walkT = !WALK.walkT; return true; }
   if (k === 'c') { if (CFG.ride !== false) cycleRide(); return true; }
   if (k === 'q') { skipWait(); return true; }
+  if (k === 'x' && JOB.cur) { jobCancel(); return true; }
   if (k === 'escape') { if (bigmap.classList.contains('show')) bigmap.classList.remove('show'); else if (WALK.panel) closeAvatar(); else if (WALK.ride && WALK.ride.phase === 'wait') { WALK.ride = null; walkUI(); } else openMenu(); return true; }
   if (k === 'm') { bigmap.classList.contains('show') ? bigmap.classList.remove('show') : openBigMap(); return true; }
   if (k === ' ') {   // jump; and a button clicked a moment ago (the avatar button, a ride) must not take Space as a click
@@ -9823,7 +10030,7 @@ function busCheck() {   // debug: every leg both ways - fallbacks, tightest turn
   } });
   return out;
 }
-window.AMD = { IC, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
+window.AMD = { IC, JOB, jobPlaces, jobTarget, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
 requestAnimationFrame(frame);
 boot().catch((e) => {
   console.error(e);
