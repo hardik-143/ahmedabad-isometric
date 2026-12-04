@@ -65,7 +65,7 @@ if (ZONE) {
 // the live game starts on foot (CFG.start): no city-map controls there (search, zoom, rotate, time of day), so it gets its own tips
 const TIPS = CFG.start ? [
   'Tap <b>Ride</b> (or press <b>C</b>) for a cycle, a scooter or your own rickshaw.',
-  'Open the <b>Map</b> (<b>M</b>) to see the whole city and go straight to <b>I ❤ Amdavad</b> or <b>Manek Chowk</b>.',
+  'Open the <b>Map</b> (<b>M</b>) to see the whole city and go straight to <b>I ❤ Amdavad</b>, <b>Manek Chowk</b>, <b>Sidi Saiyyed ni Jali</b> or <b>Kankaria Lake</b>.',
   'Bump into someone and they will tell you off. Amdavadi style.',
 ] : [
   CFG.buildings && 'Every building footprint and height comes from <b>VEDAS / ISRO-SAC</b> survey data — about 137,000 of them.',
@@ -3281,6 +3281,8 @@ function travelPlaces() {
   const out = [];
   if (LOVE_AT) out.push({ id: 'love', name: 'I ❤ Amdavad', sub: 'Riverfront', x: LOVE_AT.x + LOVE_AT.nx * 13, z: LOVE_AT.z + LOVE_AT.nz * 13, face: [LOVE_AT.x, LOVE_AT.z] });
   if (MANEK) out.push({ id: 'manek', name: 'Manek Chowk', sub: 'Night food market', x: MANEK.spawn[0], z: MANEK.spawn[1], face: MANEK.face });
+  if (SIDI.meshes) { const p = SIDI.F(19.5, -7.75), f = SIDI.F(4, 0); out.push({ id: 'sidi', name: 'Sidi Saiyyed Mosque', sub: 'Sidi Saiyyed ni Jali', x: p[0], z: p[2], face: [f[0], f[2]] }); }
+  if (KNK.meshes) out.push({ id: 'kankaria', name: 'Kankaria Lake', sub: 'Nagina Wadi, toy train, balloon', x: (KNK.BR.x0 + KNK.BR.x1) / 2, z: KNK.BR.z1 + 6, face: [(KNK.BR.x0 + KNK.BR.x1) / 2, KNK.C[1]] });
   return out;
 }
 function travelTo(T) {
@@ -5079,6 +5081,861 @@ function carryPose() {   // both hands under the plate (or a delivery's parcel) 
   armTo(C, W.holder, 'L', toHolder(W.holder, 0.36, 1.03, -0.13), true);
   armTo(C, W.holder, 'R', toHolder(W.holder, 0.36, 1.03, 0.13), true);
 }
+// ================================================================ Sidi Saiyyed Mosque (Sidi Saiyyed ni Jali), 1572-73
+// At Lal Darwaja, in the north-east corner of the old Bhadra citadel, on the island inside the Rustom Cama Marg loop. Placed
+// on its survey outline (GOBI): 12.9 m deep by 23.0 m wide, the open front facing east, 1.3 deg north of due east, with the
+// forecourt running on east to the gate on the footpath. Yellow Gujarat sandstone, entirely arcuate: the east front is five
+// pointed arches between two octagonal minarets that stop at the roof (never finished); inside, eight pillars make fifteen
+// bays (five wide, three deep) under a flat roof with fifteen small cupolas. Ten arched windows hold the stone jalis: four in
+// the back (qibla) wall, the two either side of the walled-up middle arch carved as the Tree of Life (intertwined trees and a
+// palm), the outer two in square geometric tracery; three more on the south side; the three on the north side were left as
+// plain stone. In the forecourt: the ablution tank on the left as you come in, a few graves along the north wall and Sidi
+// Saiyyed's own grave by it; behind the mosque, the municipal garden behind a wire-mesh fence.
+const SIDI = (() => {
+  const C = [621.22, 884.65], ux = 0.99973, uz = -0.02325, vx = -uz, vz = ux;   // u: out of the open front (east); v: along it (south)
+  const F = (a, b, y = 0) => [C[0] + ux * a + vx * b, y, C[1] + uz * a + vz * b];
+  const L = (x, z) => { const dx = x - C[0], dz = z - C[1]; return [dx * ux + dz * uz, dx * vx + dz * vz]; };
+  const A0 = -21.5, A1 = 24.9, B0 = -17.7, B1 = 12.0;   // the compound: the garden behind (west) to the gate on the east footpath
+  const inside = (x, z) => { const [a, b] = L(x, z); return a > A0 - 0.5 && a < A1 + 0.5 && b > B0 - 0.5 && b < B1 + 0.5; };
+  const M = { C, ux, uz, vx, vz, F, L, A0, A1, B0, B1, inside, x: C[0] + 2, z: C[1] - 3, built: false, ppl: null, col: [], decks: [], gate: [], meshes: null };
+  CLEAR_AREAS.push({ x: M.x, z: M.z, r: 40, inside });
+  PLACES.push({ name: 'Sidi Saiyyed ni Jali', test: (x, z, y) => Math.abs(y || 0) < 3 && inside(x, z) });
+  return M;
+})();
+// the hall's numbers (metres, in the u/v frame): walls 0.9 m thick, the floor on a 0.45 m plinth, the roof at 8.1 m
+const SD = { aR: -6.45, aF: 5.05, bS: 9.9, t: 0.9, fl: 0.45, roof: 8.1, ceil: 7.4, par: 8.85, minA: 5.15, minB: 9.95, minR: 1.25 };
+SD.pier = 0.95; SD.archW = (2 * (SD.minB - SD.minR) - 4 * SD.pier) / 5;   // five arches and four piers between the minarets
+SD.piers = [0, 1, 2, 3].map((k) => -(SD.minB - SD.minR) + SD.archW + SD.pier / 2 + k * (SD.archW + SD.pier));
+SD.rows = (() => { const a1 = SD.aF - SD.t, a0 = SD.aR + SD.t, d = (a1 - a0) / 3; return [a1 - d, a1 - 2 * d]; })();   // the two pillar rows
+SD.bays = (() => { const i = SD.bS - SD.t, p = SD.piers; return [(-i + p[0]) / 2, (p[0] + p[1]) / 2, 0, (p[2] + p[3]) / 2, (p[3] + i) / 2]; })();
+SD.deep = (() => { const a1 = SD.aF - SD.t, a0 = SD.aR + SD.t, d = (a1 - a0) / 3; return [a1 - d / 2, a1 - d * 1.5, a1 - d * 2.5]; })();
+
+// a two-centred (pointed) arch from s0 to s0 + w, springing at hs, its apex `rise` above that: the outline from (s0, yb) up
+// the left jamb, over, and down the right jamb to (s0 + w, yb)
+function sdArch(s0, w, yb, hs, rise, N = 9) {
+  const R = (w * w / 4 + rise * rise) / w, aL = Math.acos(Math.min(1, (R - w / 2) / R)), out = [[s0, yb], [s0, hs]];
+  for (let s = 1; s <= N; s++) { const a = Math.PI - aL * s / N; out.push([s0 + R + R * Math.cos(a), hs + R * Math.sin(a)]); }
+  for (let s = N - 1; s >= 0; s--) { const a = aL * s / N; out.push([s0 + w - R + R * Math.cos(a), hs + R * Math.sin(a)]); }
+  out.push([s0 + w, yb]);
+  return out;
+}
+// a flat face in a wall's plane: P(s, y) -> world point; outline and holes in (s, y); faces the way of n
+function sdFace(G, P, outline, holes, n, col) {
+  const flat = [], hi = [];
+  for (const [s, y] of outline) flat.push(s, y);
+  for (const h of holes) { hi.push(flat.length / 2); for (const [s, y] of h) flat.push(s, y); }
+  const tri = earcut(flat, hi.length ? hi : null, 2), base = G.p.length / 3;
+  for (let k = 0; k < flat.length; k += 2) G.v(...P(flat[k], flat[k + 1]), ...n, null, col);
+  for (let t = 0; t < tri.length; t += 3) {
+    const A = P(flat[tri[t] * 2], flat[tri[t] * 2 + 1]), B = P(flat[tri[t + 1] * 2], flat[tri[t + 1] * 2 + 1]), Cc = P(flat[tri[t + 2] * 2], flat[tri[t + 2] * 2 + 1]);
+    const ex = B[0] - A[0], ey = B[1] - A[1], ez = B[2] - A[2], fx = Cc[0] - A[0], fy = Cc[1] - A[1], fz = Cc[2] - A[2];
+    const d = (ey * fz - ez * fy) * n[0] + (ez * fx - ex * fz) * n[1] + (ex * fy - ey * fx) * n[2];
+    if (d >= 0) G.i.push(base + tri[t], base + tri[t + 1], base + tri[t + 2]); else G.i.push(base + tri[t], base + tri[t + 2], base + tri[t + 1]);
+  }
+}
+// the sides of an opening through a wall: Pd(s, y, d) with d 0 at one face and `t` at the other; prof runs round the
+// opening; the normals point into it (towards its middle, sm/ym)
+function sdReveal(G, Pd, prof, t, sm, ym, wn, col, closed) {
+  const n = closed ? prof.length : prof.length - 1;
+  for (let k = 0; k < n; k++) {
+    const [s0, y0] = prof[k], [s1, y1] = prof[(k + 1) % prof.length];
+    let ns = y1 - y0, ny = -(s1 - s0); const l = Math.hypot(ns, ny) || 1; ns /= l; ny /= l;
+    if (ns * (sm - (s0 + s1) / 2) + ny * (ym - (y0 + y1) / 2) < 0) { ns = -ns; ny = -ny; }
+    G.quad(Pd(s0, y0, 0), Pd(s1, y1, 0), Pd(s1, y1, t), Pd(s0, y0, t), [wn[0] * ns, ny, wn[1] * ns], col);
+  }
+}
+// ---- the carving: canvases for the jalis (stone where it is opaque, light where it is cut through)
+const SD_STONE = ['#d6b47c', '#8c6c40', '#f0d8a6'];   // the slab, the depth of a cut, the light on an edge
+function sdRand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function sdArchPath(c, W, H) {   // the pointed arch filling a W x H canvas, springing at the bottom corners
+  const R = (W * W / 4 + H * H) / W;
+  c.beginPath(); c.moveTo(0, H);
+  c.arc(R, H, R, Math.PI, Math.atan2(-H, W / 2 - R) + Math.PI * 2, false);
+  c.arc(W - R, H, R, Math.atan2(-H, W / 2 - (W - R)) + Math.PI * 2, Math.PI * 2, false);
+  c.closePath();
+}
+// The Tree of Life, drawn symmetric about the palm like the carving: the left half is grown, the right is its mirror.
+// A branch bends more and more towards its tip, so every one ends in a spiral; side shoots leave it alternately
+// outwards (curling down and out, the big ram's-horn scrolls along the sides) and inwards (arching over towards the palm).
+function sdTreeJali(variant) {
+  const W = 1024, H = 760, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const R = sdRand(variant ? 9157 : 4721), strokes = [], leaves = [], cxm = W / 2, base = H - 30;
+  const grow = (x, y, a, n, wd, curl, depth, outward) => {
+    const pts = [[x, y]];
+    for (let i = 0; i < n; i++) {
+      const f = i / n;
+      a += curl * (0.55 + 5.5 * f * f);
+      const st = 14 * (1 - 0.6 * f); x += Math.cos(a) * st; y += Math.sin(a) * st; pts.push([x, y]);
+      if (i % 5 === 2 && i > 3 && f < 0.8) leaves.push([x, y, a + (i % 10 < 5 ? 1.2 : -1.2), 11 + wd * 0.35]);
+      if (depth > 0 && i >= 5 && f < 0.6 && i % 5 === 0) {
+        const out = ((i / 4) % 2 === 1) === outward;   // alternate sides
+        const ca = out ? a - 0.75 - R() * 0.25 : a + 0.7 + R() * 0.25;
+        grow(x, y, ca, Math.round(n * (0.62 + R() * 0.18)), Math.max(7, wd * 0.66), (out ? -1 : 1) * (0.045 + R() * 0.03), depth - 1, !out);
+      }
+    }
+    strokes.push({ pts, wd });
+  };
+  // the left half (x < cxm): stems from the foot of the palm
+  if (!variant) {
+    grow(cxm - 22, base, -Math.PI / 2 - 0.12, 50, 28, -0.012, 2, true);
+    grow(cxm - 40, base, -Math.PI / 2 - 0.85, 36, 24, -0.025, 2, true);
+    grow(cxm - 30, base - 220, -Math.PI / 2 - 0.35, 32, 17, -0.02, 1, false);
+    grow(cxm - 60, base - 330, -Math.PI / 2 - 0.6, 26, 14, -0.03, 1, true);
+    grow(cxm - 330, base, -Math.PI / 2 + 0.05, 28, 17, -0.03, 1, true);
+  } else {
+    // one tree wound round the palm: its stem climbs in an S about the trunk, throwing branches out at each bend
+    let x = cxm - 30, y = base, a = -Math.PI / 2 - 0.5; const pts = [[x, y]];
+    for (let i = 0; i < 40; i++) {
+      a += Math.sin(i * 0.33) * 0.09; x += Math.cos(a) * 12; y += Math.sin(a) * 12; pts.push([x, y]);
+      if (i % 8 === 5) grow(x, y, a - 0.9, 30 - (i / 8 | 0) * 3, 19, -0.035, 1, true);
+      if (i % 8 === 1 && i > 6) grow(x, y, a + 0.8, 20, 13, 0.045, 1, false);
+    }
+    strokes.push({ pts, wd: 22 });
+    grow(cxm - 280, base, -Math.PI / 2 - 0.15, 24, 16, -0.055, 2, true);
+    grow(cxm - 70, base - 380, -Math.PI / 2 - 0.7, 22, 13, -0.035, 1, true);
+  }
+  const mir = (p) => [W - p[0], p[1]];
+  const all = [...strokes, ...strokes.map((s) => ({ pts: s.pts.map(mir), wd: s.wd }))];
+  const lv = [...leaves, ...leaves.map(([x, y, a, l]) => [W - x, y, Math.PI - a, l])];
+  // the palm in the middle: a ringed trunk, a fan of fronds
+  const palmTop = H * (variant ? 0.3 : 0.27);
+  all.push({ pts: [[cxm, base], [cxm, palmTop]], wd: 24, palm: true });
+  for (let f = 0; f < 13; f++) {
+    const a0 = -Math.PI / 2 + (f - 6) * 0.24, l = 170 - Math.abs(f - 6) * 10, pts = [[cxm, palmTop]];
+    let x = cxm, y = palmTop, a = a0;
+    for (let i = 0; i < 14; i++) { a += (f - 6) * 0.012; x += Math.cos(a) * l / 14; y += Math.sin(a) * l / 14; pts.push([x, y]); }
+    all.push({ pts, wd: 9, frond: true });
+  }
+  c.save(); sdArchPath(c, W, H); c.clip();
+  const draw = (col, dx, dy, k) => {
+    c.strokeStyle = c.fillStyle = col; c.lineCap = c.lineJoin = 'round';
+    for (const s of all) {
+      c.lineWidth = s.wd * k; c.beginPath(); c.moveTo(s.pts[0][0] + dx, s.pts[0][1] + dy);
+      for (let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i][0] + dx, s.pts[i][1] + dy);
+      c.stroke();
+      if (s.frond) for (let i = 2; i < s.pts.length - 1; i++) {
+        const [x0, y0] = s.pts[i], [x1, y1] = s.pts[i + 1], a = Math.atan2(y1 - y0, x1 - x0), ll = 30 - i * 1.5;
+        for (const sg of [-1, 1]) { c.lineWidth = 5 * k; c.beginPath(); c.moveTo(x0 + dx, y0 + dy); c.lineTo(x0 + dx + Math.cos(a + sg * 0.8) * ll, y0 + dy + Math.sin(a + sg * 0.8) * ll); c.stroke(); }
+      }
+      if (s.palm) for (let yy = palmTop + 20; yy < base - 10; yy += 26) { c.lineWidth = 30 * k; c.beginPath(); c.moveTo(cxm - 2 + dx, yy + dy); c.lineTo(cxm + 2 + dx, yy + dy); c.stroke(); }
+    }
+    for (const [x, y, a, l] of lv) { c.beginPath(); c.ellipse(x + dx + Math.cos(a) * l * 0.5, y + dy + Math.sin(a) * l * 0.5, l * 0.6 * k, l * 0.28 * k, a, 0, Math.PI * 2); c.fill(); }
+  };
+  draw(SD_STONE[1], 4, 5, 1.1); draw(SD_STONE[0], 0, 0, 1); draw(SD_STONE[2], -1.5, -2, 0.3);
+  c.fillStyle = SD_STONE[0];
+  for (let k = 0; k < 15; k++) { const x = 20 + k * 70; c.beginPath(); c.ellipse(x, base + 6, 30, 15, k % 2 ? 0.4 : -0.4, 0, Math.PI * 2); c.fill(); }
+  c.fillRect(0, H - 18, W, 18);
+  c.restore();
+  c.lineWidth = 34; c.strokeStyle = SD_STONE[0]; sdArchPath(c, W, H); c.stroke();
+  c.lineWidth = 6; c.strokeStyle = SD_STONE[1]; c.save(); c.translate(W * 0.024, H * 0.045); c.scale(0.952, 0.955); sdArchPath(c, W, H); c.stroke(); c.restore();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// square tracery: an eight-point star cut in each square of a grid (one square per 0.16 m, repeating)
+function sdGridJali() {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  c.fillStyle = SD_STONE[0]; c.fillRect(0, 0, S, S);
+  c.globalCompositeOperation = 'destination-out'; c.beginPath();
+  for (let k = 0; k < 16; k++) { const r = k % 2 ? S * 0.17 : S * 0.38, a = k * Math.PI / 8 + Math.PI / 8; c.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); }
+  c.closePath(); c.fill();
+  for (const [x, y] of [[0, 0], [S, 0], [0, S], [S, S]]) { c.beginPath(); c.arc(x, y, S * 0.09, 0, Math.PI * 2); c.fill(); }
+  c.globalCompositeOperation = 'source-over'; c.strokeStyle = SD_STONE[1]; c.lineWidth = 3; c.strokeRect(1.5, 1.5, S - 3, S - 3);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function sdRailTex(mesh) {   // the compound's iron railing (bars), or the garden's wire mesh
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d');
+  if (mesh) {
+    c.strokeStyle = '#8d9396'; c.lineWidth = 2;
+    for (let k = -8; k < 20; k++) { c.beginPath(); c.moveTo(k * 16, 0); c.lineTo(k * 16 + 128, 128); c.stroke(); c.beginPath(); c.moveTo(k * 16, 128); c.lineTo(k * 16 + 128, 0); c.stroke(); }
+    c.fillStyle = '#6f7477'; c.fillRect(0, 0, 256, 5); c.fillRect(0, 123, 256, 5); c.fillRect(0, 0, 6, 128);
+  } else {
+    c.fillStyle = '#22272a';
+    for (let k = 0; k < 16; k++) { c.fillRect(k * 16 + 6, 8, 4, 120); c.beginPath(); c.moveTo(k * 16 + 3, 10); c.lineTo(k * 16 + 8, 0); c.lineTo(k * 16 + 13, 10); c.fill(); }
+    c.fillRect(0, 22, 256, 6); c.fillRect(0, 112, 256, 6);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+// the stone of the mosque: the darwajas' coursed ashlar, its own copy so it can be floodlit after dark
+const SD_MAT = hook(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), {
+  vHead: 'varying vec3 vWN;', vBody: 'vWN = normal;', fHead: 'varying vec3 vWN;',
+  fColor: `
+  vec3 n = normalize(vWN);
+  float wall = 1.0 - step(0.7, abs(n.y));
+  vec2 t = normalize(vec2(-n.z, n.x) + 1e-5);
+  float u = wall > 0.5 ? dot(vWPos.xz, t) : vWPos.x;
+  float v = wall > 0.5 ? vWPos.y : vWPos.z;
+  float row = floor(v / 0.38);
+  float jx = fract(u / 0.78 + 0.5 * mod(row, 2.0)), jy = fract(v / 0.38);
+  float px = fwidth(u) + fwidth(v);
+  float det = 1.0 - smoothstep(0.05, 0.2, px);
+  float joint = (1.0 - smoothstep(0.0, 0.04, min(jx, 1.0 - jx) * 0.78)) + (1.0 - smoothstep(0.0, 0.04, min(jy, 1.0 - jy) * 0.38));
+  diffuseColor.rgb *= 1.0 - 0.16 * clamp(joint, 0.0, 1.0) * det;
+  diffuseColor.rgb *= 0.9 + 0.13 * h21(vec2(floor(u / 0.78 + 0.5 * mod(row, 2.0)), row));
+  diffuseColor.rgb *= 0.82 + 0.24 * fbm(mod(vec2(u * 0.6, v * 0.35), 512.0));
+  diffuseColor.rgb *= mix(0.8, 1.0, smoothstep(0.0, 2.0, vWPos.y));`,
+  fEmissive: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.82, 0.58) * 0.38 * uNight;',
+});
+function buildSidi() {
+  if (SIDI.built) return; SIDI.built = true;
+  const S = SIDI, F = S.F, G = new Geo(false), JG = { tree0: new Geo(false), tree1: new Geo(false), grid: new Geo(false), blank: [] };
+  const U = [S.ux, 0, S.uz], V = [S.vx, 0, S.vz], ng = (q) => q.map((x) => -x);
+  const stone = C255(214, 181, 124), stoneD = C255(184, 152, 102), inner = C255(170, 142, 98), ceil = C255(128, 106, 76), floor = C255(202, 186, 154);
+  const pave = C255(190, 178, 156), lawn = C255(104, 138, 62), grave = C255(226, 222, 210), green = C255(40, 118, 64);
+  const { aR, aF, bS, t, fl, roof, ceil: cY, par } = SD;
+  // fbox wants a frame (a function with ux/uz/vx/vz)
+  const FR = Object.assign((a, b, y) => F(a, b, y), { ux: S.ux, uz: S.uz, vx: S.vx, vz: S.vz });
+  const fb = (a0, a1, b0, b1, y0, y1, col, top = true) => fbox(G, FR, a0, a1, b0, b1, y0, y1, col, 0, 0, top);
+  // ---- the plinth and the two steps up to the arcade
+  fb(aR - 0.3, aF + 0.6, -bS - 0.3, bS + 0.3, 0, fl, stoneD);
+  fb(aF + 0.6, aF + 1.05, -(SD.minB - SD.minR) + 0.1, SD.minB - SD.minR - 0.1, 0, fl / 2, stoneD);
+  // ---- the east front: five arches springing at 4.5 m between the minarets, the wall up to the roof
+  const hs = 4.5, rise = 0.6 * SD.archW, bi = SD.minB - SD.minR;
+  {
+    const out = [[-bi, fl]], arches = [];
+    for (let k = 0; k < 5; k++) { const s0 = -bi + k * (SD.archW + SD.pier); const pr = sdArch(s0, SD.archW, fl, hs, rise); arches.push(pr); out.push(...pr); }
+    out.push([bi, fl], [bi, roof], [-bi, roof]);
+    const Pf = (a) => (s, y) => F(a, s, y);
+    sdFace(G, Pf(aF), out, [], U, stone); sdFace(G, Pf(aF - t), out, [], ng(U), inner);
+    for (const pr of arches) sdReveal(G, (s, y, d) => F(aF - d, s, y), pr, t, (pr[0][0] + pr[pr.length - 1][0]) / 2, hs, [S.vx, S.vz], stoneD, false);
+    // the band over the arches
+    fb(aF - 0.05, aF + 0.12, -bi, bi, 6.55, 6.8, stoneD);
+  }
+  // ---- the back (qibla) wall: five bays, the jali windows in the four either side of the walled-up middle one
+  const win = (s, w, yb, hsw, rw) => sdArch(s - w / 2, w, yb, hsw, rw);
+  const wy0 = 2.5, wys = 4.5;
+  {
+    const holes = [], ws = [];
+    for (const b of SD.bays) { if (Math.abs(b) < 0.1) continue; const pr = win(b, 2.6, wy0, wys, 1.95); holes.push(pr); ws.push([b, pr]); }
+    const out = [[-bS, fl], [bS, fl], [bS, roof], [-bS, roof]], mh = sdArch(-0.75, 1.5, fl + 0.02, 3.1, 1.0);
+    sdFace(G, (s, y) => F(aR, s, y), out, holes, ng(U), stone); sdFace(G, (s, y) => F(aR + t, s, y), out, [...holes, mh.slice(1, -1).concat([[0.75, fl + 0.02], [-0.75, fl + 0.02]])], U, inner);
+    for (const [b, pr] of ws) {
+      sdReveal(G, (s, y, d) => F(aR + d, s, y), pr, t, b, wys, [S.vx, S.vz], stoneD, true);
+      const tree = Math.abs(b) < 5, lun = pr.filter(([, y]) => y >= wys - 1e-6), rect = [[b - 1.3, wy0], [b + 1.3, wy0], [b + 1.3, wys], [b - 1.3, wys]];
+      JG.panels = JG.panels || []; JG.panels.push({ a: aR + t / 2, b, lun, rect, kind: tree ? (b < 0 ? 'tree0' : 'tree1') : 'grid', w: 2.6, rise: 1.95 });
+    }
+    // the middle bay from inside: the mihrab, a pointed niche; outside, its projection on the back wall
+    sdFace(G, (s, y) => F(aR + t - 0.42, s, y), mh, [], U, ceil);
+    sdReveal(G, (s, y, d) => F(aR + t - d, s, y), mh, 0.42, 0, 2.5, [S.vx, S.vz], inner, false);
+    fb(aR - 0.75, aR, -1.5, 1.5, fl, 7.3, stone);
+    // pilasters between the bays, outside
+    for (const b of [-bS + 0.3, ...SD.piers, bS - 0.3]) fb(aR - 0.14, aR, b - 0.32, b + 0.32, fl, cY, stoneD);
+  }
+  // ---- the side walls: three bays each; jalis on the south side, plain stone where the north ones were never carved
+  for (const sg of [-1, 1]) {
+    const bo = sg * bS, holes = [], ws = [];
+    for (const a of SD.deep) { const pr = win(a, 2.3, wy0 + 0.2, wys, 1.6); holes.push(pr); ws.push([a, pr]); }
+    const out = [[aR, fl], [aF, fl], [aF, roof], [aR, roof]];
+    sdFace(G, (s, y) => F(s, bo, y), out, holes, sg > 0 ? V : ng(V), stone); sdFace(G, (s, y) => F(s, bo - sg * t, y), out, holes, sg > 0 ? ng(V) : V, inner);
+    for (const [a, pr] of ws) {
+      sdReveal(G, (s, y, d) => F(s, bo - sg * d, y), pr, t, a, wys, [S.ux, S.uz], stoneD, true);
+      if (sg > 0) {
+        const lun = pr.filter(([, y]) => y >= wys - 1e-6), rect = [[a - 1.15, wy0 + 0.2], [a + 1.15, wy0 + 0.2], [a + 1.15, wys], [a - 1.15, wys]];
+        JG.panels.push({ side: true, a, b: bo - sg * t / 2, lun, rect, kind: 'grid', w: 2.3, rise: 1.6 });
+      } else sdFace(G, (s, y) => F(s, bo - sg * t / 2, y), pr, [], ng(V), stoneD);   // filled with plain stone
+    }
+  }
+  // ---- inside: eight pillars in two rows, arches between them both ways, a ceiling of fifteen shallow domes
+  for (const a of SD.rows) for (const b of SD.piers) {
+    fb(a - 0.3, a + 0.3, b - 0.3, b + 0.3, fl, 4.1, inner);
+    fb(a - 0.42, a + 0.42, b - 0.42, b + 0.42, 4.1, 4.4, stoneD);   // the bracket capital
+  }
+  const span = (pts, P, tt, n0, wn, colF) => {   // an arcade between pillars, as a wall with arch notches, up to the ceiling
+    const out = [[pts[0], 4.4]], ar = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const s0 = pts[k] + (k ? 0.3 : 0), s1 = pts[k + 1] - (k < pts.length - 2 ? 0.3 : 0), w = s1 - s0, pr = sdArch(s0, w, 4.4, 4.4, Math.min(1.4, 0.55 * w)).slice(1, -1);
+      out.push(...pr); ar.push([pr, (s0 + s1) / 2]);
+    }
+    out.push([pts[pts.length - 1], 4.4], [pts[pts.length - 1], cY], [pts[0], cY]);
+    sdFace(G, (s, y) => P(s, y, 0), out, [], n0, colF); sdFace(G, (s, y) => P(s, y, tt), out, [], ng(n0), colF);
+    for (const [pr, sm] of ar) sdReveal(G, P, pr, tt, sm, 3.0, wn, ceil, false);
+  };
+  for (const a of SD.rows) span([-bS + t, ...SD.piers, bS - t], (s, y, d) => F(a - 0.25 + d, s, y), 0.5, ng(U), [S.vx, S.vz], inner);
+  for (const b of SD.piers) span([aR + t, ...SD.rows.slice().reverse(), aF - t], (s, y, d) => F(s, b - 0.25 + d, y), 0.5, ng(V), [S.ux, S.uz], inner);
+  // the ceiling, and the cupolas in it (seen from below) and on the roof (seen from outside)
+  {
+    const holes = [];
+    for (const a of SD.deep) for (const b of SD.bays) { const p = F(a, b, 0); holes.push(Array.from({ length: 12 }, (_, k) => S.L(p[0] + 1.25 * Math.cos(k * Math.PI / 6), p[2] + 1.25 * Math.sin(k * Math.PI / 6)))); }
+    sdFace(G, (a, b) => F(a, b, cY), [[aR + t, -bS + t], [aF - t, -bS + t], [aF - t, bS - t], [aR + t, bS - t]], holes, [0, -1, 0], ceil);
+  }
+  G.quad(F(aR, -bS, roof), F(aF, -bS, roof), F(aF, bS, roof), F(aR, bS, roof), [0, 1, 0], stoneD);
+  for (const a of SD.deep) for (const b of SD.bays) {
+    const p = F(a, b, 0);
+    lathe(G, p[0], p[2], [[1.25, cY - 0.01], [1.1, cY + 0.25], [0.7, cY + 0.42], [0.0, cY + 0.5]], 12, ceil, 0);
+    lathe(G, p[0], p[2], [[1.05, roof], [1.05, roof + 0.14], [0.9, roof + 0.36], [0.5, roof + 0.52], [0.0, roof + 0.58]], 10, stone, 0);
+  }
+  // the floor of the hall
+  G.quad(F(aR + t, -bS + t, fl + 0.005), F(aF - t, -bS + t, fl + 0.005), F(aF - t, bS - t, fl + 0.005), F(aR + t, bS - t, fl + 0.005), [0, 1, 0], floor);
+  // ---- the eave (chajja) round the top, and the parapet
+  fb(aR - 0.5, aF + 0.5, -bS - 0.5, bS + 0.5, roof - 0.62, roof - 0.48, stoneD);
+  // a plain parapet with a coping (no merlons: the roofline is straight)
+  for (const [a0, a1, b0, b1] of [[aR, aF, -bS, -bS + 0.3], [aR, aF, bS - 0.3, bS], [aR, aR + 0.3, -bS, bS], [aF - 0.3, aF, -bS, bS]]) { fb(a0, a1, b0, b1, roof, par - 0.1, stone); fb(a0 - 0.06, a1 + 0.06, b0 - 0.06, b1 + 0.06, par - 0.1, par, stoneD); }
+  // ---- the minarets: octagonal, banded, ending flat just above the roof (they were never carried up)
+  for (const sg of [-1, 1]) {
+    const p = F(SD.minA, sg * SD.minB, 0), R0 = SD.minR;
+    lathe(G, p[0], p[2], [[R0 + 0.25, 0], [R0 + 0.25, 1.0], [R0, 1.15], [R0, 2.2], [R0 + 0.16, 2.3], [R0 + 0.16, 2.55], [R0, 2.65], [R0, 4.4], [R0 + 0.18, 4.5], [R0 + 0.18, 4.8], [R0, 4.9],
+      [R0, 7.25], [R0 + 0.2, 7.35], [R0 + 0.2, 7.65], [R0, 7.75], [R0, 9.25], [R0 + 0.22, 9.35], [R0 + 0.22, 9.55], [0, 9.55]], 8, stone, 0);
+  }
+  // ---- the compound: lawn, the paved forecourt, the wall with its railing, the gate, the tank, the graves
+  const { A0, A1, B0, B1 } = S;
+  G.quad(F(A0, B0, 0.02), F(A1, B0, 0.02), F(A1, B1, 0.02), F(A0, B1, 0.02), [0, 1, 0], lawn);
+  const FC = [[627.8, 866.9], [646.1, 867.2], [645.8, 886.0], [638.4, 885.9], [638.2, 896.6], [627.3, 896.4]].map(([x, z]) => S.L(x, z));   // the forecourt (survey outline)
+  FC[0][1] = FC[1][1] = B0 + 0.35; FC[1][0] = FC[2][0] = A1 - 0.35; FC[4][1] = FC[5][1] = B1 - 0.35; FC[0][0] = FC[5][0] = aF + 0.5;
+  sdFace(G, (a, b) => F(a, b, 0.05), FC.map(([a, b]) => [a, b]), [], [0, 1, 0], pave);
+  // the walks round the sides of the mosque to the strip behind it
+  G.quad(F(aR - 2.6, B0 + 0.35, 0.04), F(aF + 0.5, B0 + 0.35, 0.04), F(aF + 0.5, -bS - 0.3, 0.04), F(aR - 2.6, -bS - 0.3, 0.04), [0, 1, 0], pave);
+  G.quad(F(aR - 2.6, bS + 0.3, 0.04), F(aF + 0.5, bS + 0.3, 0.04), F(aF + 0.5, B1 - 0.35, 0.04), F(aR - 2.6, B1 - 0.35, 0.04), [0, 1, 0], pave);
+  G.quad(F(aR - 2.6, -bS - 0.3, 0.04), F(aR - 0.3, -bS - 0.3, 0.04), F(aR - 0.3, bS + 0.3, 0.04), F(aR - 2.6, bS + 0.3, 0.04), [0, 1, 0], pave);
+  const gate = [-9.6, -5.9];   // the gate's opening in the east wall (b), level with the north half of the forecourt
+  S.gate = [F(A1, (gate[0] + gate[1]) / 2, 0), gate];
+  const wallRun = (P0, P1, rails) => {   // a stone base 0.6 m high, piers every few metres, the railing on top
+    const dx = P1[0] - P0[0], db = P1[1] - P0[1], l = Math.hypot(dx, db), ta = dx / l, tb = db / l;
+    const a0 = Math.min(P0[0], P1[0]), a1 = Math.max(P0[0], P1[0]), b0 = Math.min(P0[1], P1[1]), b1 = Math.max(P0[1], P1[1]);
+    fb(a0 - 0.18 * Math.abs(tb), a1 + 0.18 * Math.abs(tb), b0 - 0.18 * Math.abs(ta), b1 + 0.18 * Math.abs(ta), 0, 0.6, stoneD);
+    const n = Math.max(1, Math.round(l / 3.2));
+    for (let k = 0; k <= n; k++) { const a = P0[0] + dx * k / n, b = P0[1] + db * k / n; fb(a - 0.25, a + 0.25, b - 0.25, b + 0.25, 0, 1.9, stone); fb(a - 0.3, a + 0.3, b - 0.3, b + 0.3, 1.9, 2.02, stoneD); }
+    rails.push([P0, P1]);
+    const A = F(P0[0], P0[1], 0), B = F(P1[0], P1[1], 0); S.col.push([A[0], A[2], B[0], B[2], 0, 1.95]);
+  };
+  const rails = [], mesh = [];
+  wallRun([A0, B0], [A1, B0], rails); wallRun([A0, B1], [A1, B1], rails); wallRun([A0, B0], [A0, B1], rails);
+  wallRun([A1, B0], [A1, gate[0]], rails); wallRun([A1, gate[1]], [A1, B1], rails);
+  for (const b of gate) { fb(A1 - 0.4, A1 + 0.4, b - 0.4, b + 0.4, 0, 2.7, stone); fb(A1 - 0.48, A1 + 0.48, b - 0.48, b + 0.48, 2.7, 2.86, stoneD); lathe(G, ...[F(A1, b, 0)].map((p) => [p[0], p[2]])[0], [[0.34, 2.86], [0.3, 3.1], [0.0, 3.3]], 8, stone, 0); }
+  // the wire-mesh fence round the garden behind the mosque
+  const fa = aR - 2.6; mesh.push([[fa, B0], [fa, -bS - 0.3]], [[fa, bS + 0.3], [fa, B1]], [[fa, -bS - 0.3], [fa, bS + 0.3]]);
+  for (const [P0, P1] of mesh) { const A = F(P0[0], P0[1], 0), B = F(P1[0], P1[1], 0); S.col.push([A[0], A[2], B[0], B[2], 0, 2.2]); }
+  // the ablution tank on the left as you come in (south side of the forecourt), a rim to sit on, water in it
+  const tk = { a: 11.2, b: 6.3, ha: 1.9, hb: 1.4 };
+  for (const [a0, a1, b0, b1] of [[tk.a - tk.ha, tk.a + tk.ha, tk.b - tk.hb, tk.b - tk.hb + 0.3], [tk.a - tk.ha, tk.a + tk.ha, tk.b + tk.hb - 0.3, tk.b + tk.hb], [tk.a - tk.ha, tk.a - tk.ha + 0.3, tk.b - tk.hb, tk.b + tk.hb], [tk.a + tk.ha - 0.3, tk.a + tk.ha, tk.b - tk.hb, tk.b + tk.hb]]) fb(a0, a1, b0, b1, 0, 0.55, stone);
+  S.col.push(...[[tk.a - tk.ha, tk.b - tk.hb, tk.a + tk.ha, tk.b - tk.hb], [tk.a + tk.ha, tk.b - tk.hb, tk.a + tk.ha, tk.b + tk.hb], [tk.a + tk.ha, tk.b + tk.hb, tk.a - tk.ha, tk.b + tk.hb], [tk.a - tk.ha, tk.b + tk.hb, tk.a - tk.ha, tk.b - tk.hb]]
+    .map(([a0, b0, a1, b1]) => { const A = F(a0, b0, 0), B = F(a1, b1, 0); return [A[0], A[2], B[0], B[2], 0, 0.55]; }));
+  // graves along the north wall of the forecourt (lying north-south), and Sidi Saiyyed's by the wall behind the mosque, under a green cloth
+  const graves = [[9.6, B0 + 2.4], [12.4, B0 + 2.4], [15.2, B0 + 2.4], [18.0, B0 + 2.6]];
+  for (const [a, b] of graves) { fb(a - 0.45, a + 0.45, b - 1.0, b + 1.0, 0, 0.32, grave); fb(a - 0.28, a + 0.28, b - 0.85, b + 0.85, 0.32, 0.5, grave); }
+  { const a = 0.6, b = B0 + 2.6; fb(a - 1.0, a + 1.0, b - 1.6, b + 1.6, 0, 0.3, stoneD); fb(a - 0.5, a + 0.5, b - 1.15, b + 1.15, 0.3, 0.72, green); fb(a - 0.52, a + 0.52, b - 1.17, b + 1.17, 0.6, 0.66, C255(214, 170, 60)); graves.push([a, b, 1]); }
+  for (const [a, b, big] of graves) { const p = F(a, b, 0); PROP_COL.box.push([p[0], p[2], S.vx, S.vz, big ? 1.6 : 1.0, big ? 1.0 : 0.45, 0.6]); }
+  const mesh0 = G.mesh(SD_MAT); mesh0.castShadow = true; mesh0.receiveShadow = true;
+  // ---- the water in the tank
+  const wat = new THREE.Mesh(new THREE.PlaneGeometry(tk.ha * 2 - 0.6, tk.hb * 2 - 0.6).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4e7d78', transparent: true, opacity: 0.85 }));
+  { const p = F(tk.a, tk.b, 0.34); wat.position.set(p[0], 0.34, p[2]); wat.rotation.y = -Math.atan2(S.uz, S.ux); wat.renderOrder = 11; }
+  // ---- the jali panels: one mesh per carving, the slab's outline in the window, mapped to its canvas
+  const texs = { tree0: sdTreeJali(0), tree1: sdTreeJali(1), grid: sdGridJali() };
+  const jmat = (k) => { const m = new THREE.MeshLambertMaterial({ map: texs[k], alphaTest: 0.45, side: THREE.DoubleSide, emissive: '#ffcf8a', emissiveMap: texs[k], emissiveIntensity: 0 }); m.userData.glow = 0.3; NIGHT_GLOW.push(m); return m; };
+  const jbuf = { tree0: [], tree1: [], grid: [] };
+  const panel = (list, P, poly, uvOf) => {   // a flat polygon P(s, y) with uvs from uvOf(s, y)
+    const flat = poly.flat(), tri = earcut(flat, null, 2);
+    for (const k of tri) { const [s, y] = poly[k]; list.push([...P(s, y), ...uvOf(s, y)]); }
+  };
+  for (const p of JG.panels) {
+    const P = p.side ? (s, y) => F(s, p.b, y) : (s, y) => F(p.a, s, y), c0 = p.side ? p.a : p.b, w = p.w;
+    const ys = p.rect[2][1];
+    const g0 = (s, y) => [(s - c0) / 0.16, (y - p.rect[0][1]) / 0.16];   // the square tracery: one star every 0.16 m
+    if (p.kind === 'grid') panel(jbuf.grid, P, [[c0 - w / 2, p.rect[0][1]], [c0 + w / 2, p.rect[0][1]], ...p.lun.slice().reverse()], g0);
+    else { panel(jbuf.grid, P, p.rect, g0); panel(jbuf[p.kind], P, p.lun, (s, y) => [(s - (c0 - w / 2)) / w, (y - ys) / p.rise]); }
+  }
+  const jm = [];
+  for (const k of Object.keys(jbuf)) {
+    const L2 = jbuf[k]; if (!L2.length) continue;
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(L2.length * 3), uv = new Float32Array(L2.length * 2);
+    L2.forEach((q, i) => { pos.set(q.slice(0, 3), i * 3); uv.set(q.slice(3, 5), i * 2); });
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, jmat(k)); m.castShadow = true; m.renderOrder = 10; jm.push(m);
+    m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: texs[k], alphaTest: 0.45, side: THREE.DoubleSide });
+  }
+  // ---- railings and the wire mesh: textured panels
+  const rt = sdRailTex(false), mt = sdRailTex(true);
+  const fence = (runs, tex, y0, y1, rep) => {
+    const pos = [], uv = [], idx = [];
+    for (const [P0, P1] of runs) {
+      const A = F(P0[0], P0[1], 0), B = F(P1[0], P1[1], 0), l = Math.hypot(B[0] - A[0], B[2] - A[2]), k = pos.length / 3;
+      pos.push(A[0], y0, A[2], B[0], y0, B[2], B[0], y1, B[2], A[0], y1, A[2]); uv.push(0, 0, l / rep, 0, l / rep, 1, 0, 1); idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide })); m.renderOrder = 10; m.castShadow = true; return m;
+  };
+  const rails3 = fence(rails, rt, 0.6, 1.75, 1.6), mesh3 = fence(mesh, mt, 0.0, 2.2, 2.4);
+  // ---- trees in the garden behind, and either side of the forecourt (the island's own trees inside the wall are cleared)
+  const TP = [[-19, -14], [-15.5, -8], [-19.5, -2], [-15, 3.5], [-19, 9], [-12.5, -15.5], [-12.8, 9.4], [-3, -14.6], [21, 6.5], [20.5, 10]];
+  const tim = new THREE.InstancedMesh(treeGeo, treeMat, TP.length); tim.castShadow = true; tim.receiveShadow = true; tim.renderOrder = 10;
+  TP.forEach(([a, b], i) => {
+    const p = F(a, b, 0), s = 1.6 + 0.7 * hash1(i * 7.7 + 1);
+    _p.set(p[0], 0, p[2]); _e.set(0, hash1(i * 3.1) * 6.28, 0); _q.setFromEuler(_e); _s.set(s, s * (0.9 + 0.2 * hash1(i * 5)), s); _m.compose(_p, _q, _s); tim.setMatrixAt(i, _m);
+    const cc = TREE_COLS[i % 3 === 2 ? 4 : i % 2]; tim.setColorAt(i, cc);
+    PROP_COL.circ.push([p[0], p[2], 0.3 * s + 0.04, 3.4 * s]);
+  });
+  tim.computeBoundingSphere();
+  // ---- the board by the gate
+  const sign = new THREE.Group();
+  document.fonts.load('800 60px "Noto Sans Gujarati"').catch(() => {}).then(() => {
+    const cv = document.createElement('canvas'); cv.width = 640; cv.height = 400; const c = cv.getContext('2d');
+    c.fillStyle = '#1f4f8f'; c.fillRect(0, 0, 640, 400); c.strokeStyle = '#f4f4f4'; c.lineWidth = 10; c.strokeRect(14, 14, 612, 372);
+    c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '800 60px "Noto Sans Gujarati", sans-serif'; c.fillText('સીદી સૈયદની જાળી', 320, 104);
+    c.font = '700 54px "Barlow Condensed", Arial, sans-serif'; c.fillText('SIDI SAIYYED MOSQUE', 320, 196);
+    c.font = '600 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('BUILT 1572–73  ·  MONUMENT OF NATIONAL IMPORTANCE', 320, 270);
+    c.fillText('PLEASE REMOVE FOOTWEAR BEFORE ENTERING', 320, 326);
+    const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+    const p = F(A1 + 1.3, gate[0] - 2.2, 0), b = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.19), new THREE.MeshLambertMaterial({ map: tx, side: THREE.DoubleSide }));
+    b.position.set(p[0], 1.85, p[2]); b.rotation.y = Math.atan2(S.ux, S.uz); sign.add(b);
+    for (const sg of [-1, 1]) {
+      const q = F(A1 + 1.3, gate[0] - 2.2 + sg * 0.9, 0), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6), new THREE.MeshLambertMaterial({ color: '#3d4448' }));
+      pole.position.set(q[0], 1.22, q[2]); sign.add(pole); PROP_COL.circ.push([q[0], q[2], 0.08, 2.45]);
+    }
+    sign.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.renderOrder = 10; } });
+  });
+  // ---- where you can walk: the plinth (0.45 m up, a step from the forecourt) as strips, the walls of the hall
+  for (let b = -bS + 0.6; b <= bS - 0.6 + 1e-6; b += 0.9) { const A = F(aR - 0.3 + 0.9, b, 0), B = F(aF + 0.6 - 0.9, b, 0); S.decks.push([A[0], A[2], B[0], B[2], fl, 0.5]); }
+  const seg = (a0, b0, a1, b1, y0, y1) => { const A = F(a0, b0, 0), B = F(a1, b1, 0); S.col.push([A[0], A[2], B[0], B[2], y0, y1]); };
+  seg(aR, -bS, aR, bS, 0, par); seg(aR, -bS, aF, -bS, 0, par); seg(aR, bS, aF, bS, 0, par);       // outside: back and sides
+  seg(aR + t, -bS + t, aR + t, bS - t, 0, par); seg(aR + t, -bS + t, aF - t, -bS + t, 0, par); seg(aR + t, bS - t, aF - t, bS - t, 0, par);   // inside
+  seg(aR - 0.75, -1.5, aR - 0.75, 1.5, 0, 7.3);
+  for (const b of SD.piers) { seg(aF - t, b - SD.pier / 2, aF, b - SD.pier / 2, 0, par); seg(aF - t, b + SD.pier / 2, aF, b + SD.pier / 2, 0, par); seg(aF, b - SD.pier / 2, aF, b + SD.pier / 2, 0, par); }
+  for (const sg of [-1, 1]) { const p = F(SD.minA, sg * SD.minB, 0); PROP_COL.circ.push([p[0], p[2], SD.minR + 0.15, 9.6]); }
+  for (const a of SD.rows) for (const b of SD.piers) { const p = F(a, b, 0); PROP_COL.circ.push([p[0], p[2], 0.42, 7.4]); }
+  const grp = new THREE.Group(); grp.add(mesh0, wat, ...jm, rails3, mesh3, tim, sign); group.ground.add(grp);
+  S.meshes = grp; WCOL.stale = true; dirty = true;
+}
+// ---- people at the mosque: visitors in the forecourt looking up at the arches, a few inside at the jalis, someone at the
+// tank, a couple behind the mosque looking at the Tree of Life from outside. Made as you come near, dropped once you leave
+const SD_PPL = [[9.5, -4.5, Math.PI, 0.2], [12.5, -1.0, Math.PI + 0.25, 0.7], [8.5, 2.5, Math.PI - 0.3, 0.45], [-3.6, -3.7, Math.PI, 0.9], [-3.9, 3.4, Math.PI, 0.33],
+  [-2.8, 4.4, Math.PI - 0.5, 0.61], [11.2, 4.3, Math.PI / 2, 0.15], [-7.9, -3.6, 0, 0.77], [-7.7, 3.9, 0.15, 0.52], [19.5, -11.5, Math.PI + 0.6, 0.06]];
+function stepSidi(dt) {
+  const S = SIDI; if (!S.meshes) return;
+  const P = WALK.P, d = Math.hypot(P.x - S.x, P.z - S.z);
+  if (!S.ppl && d < 150 && CHAR.state === 2) S.ppl = { list: [], q: SD_PPL.slice(0, LITE ? 5 : SD_PPL.length) };
+  if (S.ppl && d > 230) { for (const e of S.ppl.list) { chDispose(e.C); e.H.removeFromParent(); } S.ppl = null; return; }
+  if (!S.ppl) return;
+  const L2 = S.ppl;
+  if (L2.q.length) {
+    const [a, b, th, h] = L2.q.shift(), C = mkPerson(h, h > 0.55);
+    if (C) {
+      const H = new THREE.Group(); H.add(C.root); scene.add(H);
+      const p = S.F(a, b, 0), y = a > SD.aR && a < SD.aF + 0.6 && Math.abs(b) < SD.bS ? SD.fl : 0.05;
+      const dx = S.ux * Math.cos(th) + S.vx * Math.sin(th), dz = S.uz * Math.cos(th) + S.vz * Math.sin(th);
+      H.position.set(p[0], y, p[2]); H.rotation.y = Math.atan2(-dz, dx);   // (as the cooks at Manek Chowk: rotation atan2(-fz, fx) faces (fx, fz))
+      chPlay(C, 'Idle', 0); C.mixer.update(0.3 + h * 2);
+      L2.list.push({ C, H });
+    }
+  }
+  for (const e of L2.list) {
+    const dd = Math.hypot(e.H.position.x - P.x, e.H.position.z - P.z), seen = dd < (LITE ? 90 : 150);
+    if (e.H.visible !== seen) e.H.visible = seen;
+    if (!seen) continue;
+    const lod = e.C.lod === 1 ? (dd < 18 ? 0 : 1) : dd > 22 ? 1 : 0; if (lod !== e.C.lod) { e.C.lod = lod; chVis(e.C); }
+    if (dd < 45) e.C.mixer.update(dt);
+  }
+}
+
+// ================================================================ Kankaria Lake (Hauz-e-Qutub, 1451) and its lakefront
+// The lake's 34-sided edge is fitted to the city's own shore line (OSM), about 595 m across, centred at (2681.5, 3195). Its
+// historic stone steps go down to the water all round, under the railing of the lakefront walk; outside the walk the Atal
+// Express toy train runs its loop, with its station by the south gate. In the middle, Nagina Wadi: the island garden (a
+// 105 m rounded square) with paths to the corners and sides from the musical fountain, reached by the straight tree-lined
+// causeway from the south bank and the short stone bridge at its end, from Gate 3 on Lala Lajpat Rai Marg. On the football
+// ground by the west bank (Gate 2) the tethered balloon goes up and down. All of it from the survey's outlines.
+const KNK = (() => {
+  const C = [2681.5, 3195.0];
+  const OUT = [[2709.3, 2895.3], [2763.3, 2907.5], [2814.8, 2927.4], [2861.1, 2957.2], [2901.6, 2994.4], [2934.7, 3038.2], [2957.7, 3088.0], [2973.2, 3140.5], [2976.9, 3195.0],
+    [2971.5, 3249.2], [2957.1, 3301.7], [2933.9, 3351.3], [2902.4, 3396.4], [2862.7, 3435.0], [2815.2, 3463.5], [2763.4, 3483.0], [2709.1, 3493.3], [2653.9, 3493.0], [2600.0, 3481.5],
+    [2548.7, 3461.7], [2502.5, 3432.0], [2461.1, 3396.0], [2429.0, 3351.3], [2405.7, 3301.8], [2390.6, 3249.4], [2386.2, 3195.0], [2391.1, 3140.7], [2406.8, 3088.6], [2431.4, 3040.1],
+    [2463.1, 2995.9], [2503.0, 2958.7], [2549.1, 2929.1], [2599.7, 2907.6], [2654.0, 2898.1]];   // clockwise on the map (x east, z south)
+  const ISL = { x0: 2631.0, x1: 2736.0, z0: 3141.5, z1: 3245.0, r: 9 };   // Nagina Wadi
+  const CW = { x0: 2667.3, x1: 2698.0, z0: 3245.0, z1: 3455.0 };          // the causeway
+  const BR = { x0: 2675.5, x1: 2684.0, z0: 3455.0, z1: 3493.5 };          // the bridge onto it from the south bank
+  const off = (P, d) => P.map((p, i) => {   // the outline moved d metres outwards (mitred corners)
+    const a = P[(i + P.length - 1) % P.length], b = P[(i + 1) % P.length];
+    const n1 = [-(p[1] - a[1]), p[0] - a[0]], n2 = [-(b[1] - p[1]), b[0] - p[0]], l1 = Math.hypot(...n1), l2 = Math.hypot(...n2);
+    const m = [n1[0] / l1 + n2[0] / l2, n1[1] / l1 + n2[1] / l2], ml = Math.hypot(...m), cs = (m[0] * n1[0] / l1 + m[1] * n1[1] / l1) / ml;
+    return [p[0] - m[0] / ml * d / cs, p[1] - m[1] / ml * d / cs];   // (clockwise: the left normal points in)
+  });
+  const pip = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const RING = off(OUT, 17);
+  const onIsland = (x, z) => (x > ISL.x0 && x < ISL.x1 && z > ISL.z0 && z < ISL.z1) || (x > CW.x0 && x < CW.x1 && z >= CW.z0 && z < CW.z1) || (x > BR.x0 && x < BR.x1 && z >= BR.z1 - 40 && z < BR.z1 + 1);
+  const inside = (x, z) => Math.abs(x - C[0]) < 330 && Math.abs(z - C[1]) < 330 && pip(RING, x, z);
+  const M = { C, OUT, ISL, CW, BR, off, pip, RING, onIsland, inside, x: C[0], z: C[1], built: false, col: [], decks: [], meshes: null, train: null, balloon: null, fountain: null, ppl: new Map(), pplT: 0 };
+  CLEAR_AREAS.push({ x: C[0], z: C[1], r: 330, inside });
+  PLACES.push({ name: 'Nagina Wadi', test: (x, z, y) => Math.abs(y || 0) < 3 && onIsland(x, z) });
+  PLACES.push({ name: 'Kankaria Lakefront', test: (x, z, y) => Math.abs(y || 0) < 3 && Math.hypot(x - C[0], z - C[1]) < 470 && !pip(OUT, x, z) });
+  return M;
+})();
+const KN_Y = { water: -1.3, step: 0.2, tread: 0.42, n: 8 };   // the steps: eight of 20 cm down to the water
+function knPaveTex() {   // the lakefront's pavers: pale grey and salmon blocks in a herringbone-ish running bond
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  let sd = 9871; const r = () => ((sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  g.fillStyle = '#a79d90'; g.fillRect(0, 0, S, S);
+  for (let row = 0; row < 16; row++) for (let c = -1; c < 9; c++) {
+    const x = c * 32 + (row % 2) * 16, y = row * 16, red = (row + c) % 3 === 0, v = (r() - 0.5) * 14;
+    g.fillStyle = red ? `rgb(${206 + v},${150 + v * 0.6},${128 + v * 0.5})` : `rgb(${214 + v},${209 + v},${198 + v})`;
+    g.fillRect(x + 1, y + 1, 30, 14);
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function knRailTex() {   // the lakefront's steel railing: posts, three rails
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d');
+  c.fillStyle = '#b9bec2';
+  for (const y of [6, 52, 96]) c.fillRect(0, y, 256, 7);
+  for (const x of [0, 128]) c.fillRect(x + 2, 0, 9, 128);
+  for (let x = 16; x < 256; x += 16) if (x % 128) c.fillRect(x, 58, 3, 38);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+function knBalloonTex() {   // the envelope: coloured gores, a white band with the ride's name
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d');
+  const G = ['#d7262e', '#f2f2f2', '#1f5fae', '#f2f2f2', '#f4b41a', '#f2f2f2', '#2a9d5b', '#f2f2f2'];
+  for (let k = 0; k < 16; k++) { c.fillStyle = G[k % G.length]; c.fillRect(k * 64, 0, 64, 512); }
+  c.fillStyle = '#ffffff'; c.fillRect(0, 196, 1024, 120);
+  c.fillStyle = '#1b2f5e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 64px "Barlow Condensed", Arial, sans-serif';
+  c.fillText('KANKARIA BALLOON SAFARI', 256, 258); c.fillText('KANKARIA BALLOON SAFARI', 768, 258);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function knSign(lines, w, h, bg, fg) {   // a board: [text, font, y] lines on a coloured ground
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const [t, f, y] of lines) { c.font = f; c.fillText(t, w / 2, y); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function buildKankaria() {
+  const K = KNK; if (K.built) return; K.built = true;
+  const { OUT, ISL, CW, BR, off } = K, G = new Geo(false), N = OUT.length;
+  const stone = C255(198, 168, 120), stoneD = C255(160, 132, 92), cope = C255(214, 196, 164), grey = C255(150, 146, 140), lawn = C255(92, 132, 56), ballast = C255(128, 120, 110);
+  const pav = knPaveTex(), grp = new THREE.Group(), out = [];
+  const add = (o) => { o.traverse((m) => { if (m.isMesh) { m.renderOrder = 10; m.receiveShadow = true; } }); grp.add(o); out.push(o); return o; };
+  // ---- the steps down to the water, all round: each a riser and a tread, set in from the edge
+  for (let k = 0; k <= KN_Y.n; k++) {
+    const A = off(OUT, -k * KN_Y.tread), B = off(OUT, -(k + 1) * KN_Y.tread), y = -k * KN_Y.step, y2 = y - KN_Y.step;
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, a = A[i], b = A[j], c = B[j], d = B[i];
+      const ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez), n = [-ez / l, 0, ex / l];   // the riser faces into the lake
+      if (k > 0) G.quad([a[0], y + KN_Y.step, a[1]], [b[0], y + KN_Y.step, b[1]], [b[0], y, b[1]], [a[0], y, a[1]], n, stoneD);   // riser
+      if (k < KN_Y.n) G.quad([a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [d[0], y, d[1]], [0, 1, 0], stone);              // tread
+    }
+  }
+  // the coping along the top and the promenade outside it (8 m of pavers)
+  {
+    const A = OUT, B = off(OUT, 0.6), P8 = off(OUT, 8.0), pos = [], uv = [], idx = [];
+    for (let i = 0; i < N; i++) { const j = (i + 1) % N; G.quad([A[i][0], 0.06, A[i][1]], [A[j][0], 0.06, A[j][1]], [B[j][0], 0.06, B[j][1]], [B[i][0], 0.06, B[i][1]], [0, 1, 0], cope); }
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, q = [B[i], B[j], P8[j], P8[i]], k = pos.length / 3;
+      for (const p of q) { pos.push(p[0], 0.045, p[1]); uv.push(p[0] / 2.2, p[1] / 2.2); }
+      idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
+    g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
+  }
+  // ---- Nagina Wadi and the causeway: a stone embankment wall down to the water, the coping and railing on top
+  const rr = ISL.r, isl = [];
+  const arc = (cx, cz, a0, a1) => { for (let s = 0; s <= 6; s++) { const a = a0 + (a1 - a0) * s / 6; isl.push([cx + rr * Math.cos(a), cz + rr * Math.sin(a)]); } };
+  // the T outline, clockwise on the map: round the island from its north-west corner, down the causeway's east side, back up its west side
+  arc(ISL.x0 + rr, ISL.z0 + rr, Math.PI, Math.PI * 1.5); arc(ISL.x1 - rr, ISL.z0 + rr, -Math.PI / 2, 0); arc(ISL.x1 - rr, ISL.z1 - rr, 0, Math.PI / 2);
+  isl.push([CW.x1, ISL.z1], [CW.x1, CW.z1], [CW.x0, CW.z1], [CW.x0, ISL.z1]);
+  arc(ISL.x0 + rr, ISL.z1 - rr, Math.PI / 2, Math.PI);
+  K.isl = isl;
+  for (let i = 0; i < isl.length; i++) {
+    const a = isl[i], b = isl[(i + 1) % isl.length], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez); if (l < 0.01) continue;
+    const n = [ez / l, 0, -ex / l];   // outwards (towards the water)
+    G.quad([a[0], 0.0, a[1]], [b[0], 0.0, b[1]], [b[0], KN_Y.water - 0.4, b[1]], [a[0], KN_Y.water - 0.4, a[1]], n, stoneD);
+  }
+  // the water: inside the foot of the steps, round the island
+  {
+    const ow = off(OUT, -(KN_Y.n - 1) * KN_Y.tread), flat = [...ow.flat()], hole = flat.length / 2;   // up to the riser the water level crosses
+    flat.push(...isl.flat());
+    const tri = earcut(flat, [hole], 2), pos = [];
+    for (let k = 0; k < flat.length; k += 2) pos.push(flat[k], KN_Y.water, flat[k + 1]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(tri); g.computeVertexNormals();
+    for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
+    g.computeBoundingSphere(); const w = new THREE.Mesh(g, RWATER); w.renderOrder = 9; grp.add(w); out.push(w);
+  }
+  // ---- the island: a walk round inside its edge, a round plaza with the fountain, eight paths out from it (the star the
+  // island makes from above), lawn between
+  const ic = [(ISL.x0 + ISL.x1) / 2, (ISL.z0 + ISL.z1) / 2];
+  {
+    const pos = [], uv = [], idx = [];
+    const quadP = (p) => { const k = pos.length / 3; for (const q of p) { pos.push(q[0], 0.05, q[1]); uv.push(q[0] / 2.2, q[1] / 2.2); } idx.push(k, k + 2, k + 1, k, k + 3, k + 2); };
+    const ring = (r0, r1, n0) => { for (let s = 0; s < n0; s++) { const a = s / n0 * Math.PI * 2, b = (s + 1) / n0 * Math.PI * 2; quadP([[ic[0] + r0 * Math.cos(a), ic[1] + r0 * Math.sin(a)], [ic[0] + r0 * Math.cos(b), ic[1] + r0 * Math.sin(b)], [ic[0] + r1 * Math.cos(b), ic[1] + r1 * Math.sin(b)], [ic[0] + r1 * Math.cos(a), ic[1] + r1 * Math.sin(a)]]); } };
+    ring(11.2, 19, 40);
+    for (let k = 0; k < 8; k++) {   // the paths: to the four sides and the four corners
+      const a = k * Math.PI / 4 + Math.PI / 2, ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux, w = k % 2 ? 2.0 : 2.6;
+      const L = k % 2 ? 62 : 48, p0 = [ic[0] + ux * 18.5, ic[1] + uz * 18.5], p1 = [ic[0] + ux * L, ic[1] + uz * L];
+      quadP([[p0[0] - vx * w, p0[1] - vz * w], [p1[0] - vx * w, p1[1] - vz * w], [p1[0] + vx * w, p1[1] + vz * w], [p0[0] + vx * w, p0[1] + vz * w]]);
+    }
+    const iw = [[ISL.x0 + 1, ISL.z0 + 1], [ISL.x1 - 1, ISL.z0 + 1], [ISL.x1 - 1, ISL.z1 - 1], [ISL.x0 + 1, ISL.z1 - 1]], ow = [[ISL.x0 + 4.5, ISL.z0 + 4.5], [ISL.x1 - 4.5, ISL.z0 + 4.5], [ISL.x1 - 4.5, ISL.z1 - 4.5], [ISL.x0 + 4.5, ISL.z1 - 4.5]];
+    for (let k = 0; k < 4; k++) quadP([iw[k], iw[(k + 1) % 4], ow[(k + 1) % 4], ow[k]]);
+    quadP([[ic[0] - 4.5, ISL.z1 - 4.5], [ic[0] + 4.5, ISL.z1 - 4.5], [ic[0] + 4.5, BR.z1], [ic[0] - 4.5, BR.z1]]);   // down the causeway to the bridge
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
+    g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
+    // lawn on the island and along the causeway (the parkland under it is the same green, this is a little brighter and lit)
+    G.quad([ISL.x0 + 0.6, 0.025, ISL.z0 + 0.6], [ISL.x1 - 0.6, 0.025, ISL.z0 + 0.6], [ISL.x1 - 0.6, 0.025, ISL.z1 - 0.6], [ISL.x0 + 0.6, 0.025, ISL.z1 - 0.6], [0, 1, 0], lawn);
+    G.quad([CW.x0 + 0.6, 0.025, CW.z0], [CW.x1 - 0.6, 0.025, CW.z0], [CW.x1 - 0.6, 0.025, CW.z1 - 0.4], [CW.x0 + 0.6, 0.025, CW.z1 - 0.4], [0, 1, 0], lawn);
+  }
+  // the fountain: a round pool with a stone rim, jets in a ring and one in the middle (they dance; lit in colours after dark)
+  {
+    lathe(G, ic[0], ic[1], [[11.2, 0], [11.2, 0.55], [10.6, 0.55], [10.6, 0.3]], 40, stone, 0);
+    const wat = new THREE.Mesh(new THREE.CircleGeometry(10.6, 40).rotateX(-Math.PI / 2), RWATER); wat.position.set(ic[0], 0.32, ic[1]); add(wat);
+    const n = 37, jg = new THREE.CylinderGeometry(0.07, 0.2, 1, 8, 1, true); jg.translate(0, 0.5, 0);
+    const jm = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.72, depthWrite: false });
+    const im = new THREE.InstancedMesh(jg, jm, n); im.renderOrder = 12; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let k = 0; k < n; k++) im.setColorAt(k, new THREE.Color('#e8f6ff'));
+    grp.add(im); out.push(im);
+    const bm = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const bg2 = new THREE.CylinderGeometry(0.12, 0.6, 1, 6, 1, true); bg2.translate(0, 0.5, 0);
+    const beams = new THREE.InstancedMesh(bg2, bm, 8); beams.renderOrder = 13; beams.frustumCulled = false; beams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let k = 0; k < 8; k++) beams.setColorAt(k, new THREE.Color().setHSL(k / 8, 1, 0.55));
+    grp.add(beams); out.push(beams);
+    K.fountain = { im, n, x: ic[0], z: ic[1], t: 0, beams, bm };
+    for (let s = 0; s < 40; s++) { const a = s / 40 * Math.PI * 2, b = (s + 1) / 40 * Math.PI * 2; K.col.push([ic[0] + 11.2 * Math.cos(a), ic[1] + 11.2 * Math.sin(a), ic[0] + 11.2 * Math.cos(b), ic[1] + 11.2 * Math.sin(b), 0, 0.55]); }
+  }
+  // ---- the bridge from the south bank: five stone arches, a parapet each side
+  {
+    const w2 = (BR.x1 - BR.x0) / 2, cx = (BR.x0 + BR.x1) / 2, L = BR.z1 - BR.z0, nA = 5, span = L / nA;
+    G.quad([BR.x0, 0.06, BR.z0], [BR.x1, 0.06, BR.z0], [BR.x1, 0.06, BR.z1], [BR.x0, 0.06, BR.z1], [0, 1, 0], cope);
+    for (const sg of [-1, 1]) {
+      const x = cx + sg * w2, prof = [[BR.z0, KN_Y.water - 0.3]];
+      for (let k = 0; k < nA; k++) { const z0 = BR.z0 + k * span + 0.7, z1 = BR.z0 + (k + 1) * span - 0.7; prof.push(...sdArch(z0, z1 - z0, KN_Y.water - 0.3, KN_Y.water + 0.2, 0.75).map(([s, y]) => [s, y])); }
+      prof.push([BR.z1, KN_Y.water - 0.3], [BR.z1, 0.95], [BR.z0, 0.95]);
+      sdFace(G, (s, y) => [x, y, s], prof, [], [sg, 0, 0], stone);
+      if (sg > 0) for (let k = 0; k < nA; k++) { const z0 = BR.z0 + k * span + 0.7, z1 = BR.z0 + (k + 1) * span - 0.7; sdReveal(G, (s, y, d) => [x - d, y, s], sdArch(z0, z1 - z0, KN_Y.water - 0.3, KN_Y.water + 0.2, 0.75), w2 * 2, (z0 + z1) / 2, KN_Y.water - 2, [0, 1], stoneD, false); }
+      G.quad([x, 0.95, BR.z0], [x, 0.95, BR.z1], [x - sg * 0.4, 0.95, BR.z1], [x - sg * 0.4, 0.95, BR.z0], [0, 1, 0], cope);
+      G.quad([x - sg * 0.4, 0.06, BR.z0], [x - sg * 0.4, 0.06, BR.z1], [x - sg * 0.4, 0.95, BR.z1], [x - sg * 0.4, 0.95, BR.z0], [-sg, 0, 0], stone);
+      K.col.push([x - sg * 0.2, BR.z0, x - sg * 0.2, BR.z1, 0, 0.95]);
+    }
+  }
+  // ---- railings: along the lake's edge, round the island and the causeway
+  {
+    const rt = knRailTex(), pos = [], uv = [], idx = [];
+    const run = (a, b, y0, y1) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = pos.length / 3; pos.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y1, a[1]); uv.push(0, 0, l / 3, 0, l / 3, 1, 0, 1); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); K.col.push([a[0], a[1], b[0], b[1], 0, y1]); };
+    const ow = off(OUT, 0.25);
+    for (let i = 0; i < N; i++) {
+      const a = ow[i], b = ow[(i + 1) % N];
+      if (Math.max(a[1], b[1]) > BR.z1 - 2 && Math.min(a[0], b[0]) < BR.x1 + 1 && Math.max(a[0], b[0]) > BR.x0 - 1) {   // open where the bridge lands
+        const zb = (x) => a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+        if (a[0] < b[0]) { run(a, [BR.x0 - 0.3, zb(BR.x0 - 0.3)], 0.06, 1.05); run([BR.x1 + 0.3, zb(BR.x1 + 0.3)], b, 0.06, 1.05); }
+        else { run(a, [BR.x1 + 0.3, zb(BR.x1 + 0.3)], 0.06, 1.05); run([BR.x0 - 0.3, zb(BR.x0 - 0.3)], b, 0.06, 1.05); }
+        continue;
+      }
+      run(a, b, 0.06, 1.05);
+    }
+    const ii = off(isl, -0.35);   // just inside the edge, on the land
+    for (let i = 0; i < ii.length; i++) {
+      const a = ii[i], b = ii[(i + 1) % ii.length];
+      if (Math.abs(a[1] - CW.z1 + 0.35) < 0.5 && Math.abs(b[1] - CW.z1 + 0.35) < 0.5) {   // the causeway's end: open onto the bridge
+        const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
+        run([lo, a[1]], [BR.x0, a[1]], 0.06, 1.05); run([BR.x1, a[1]], [hi, a[1]], 0.06, 1.05); continue;
+      }
+      run(a, b, 0.06, 1.05);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: rt, alphaTest: 0.4, side: THREE.DoubleSide })); m.castShadow = true; add(m);
+  }
+  // ---- lamps along the walk, the island and the causeway; benches on the walk facing the lake; trees
+  const lamps = [], benches = [], trees = [];
+  {
+    const P75 = off(OUT, 7.4), P11 = off(OUT, 11);
+    for (let i = 0; i < N; i++) {
+      const a = P75[i], b = P75[(i + 1) % N], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez);
+      lamps.push(a, m);
+      for (const t of [0.25, 0.75]) { const p = [a[0] + ex * t, a[1] + ez * t]; if (Math.hypot(p[0] - (BR.x0 + BR.x1) / 2, p[1] - BR.z1) < 12) continue; benches.push([p[0], p[1], ez / l, -ex / l]); }   // facing the lake
+      const q = P11[i]; trees.push([q[0], q[1], 1.9 + hash1(i * 3.3) * 0.6]);
+    }
+    for (let x = ISL.x0 + 3; x <= ISL.x1 - 3; x += 13) for (const z of [ISL.z0 + 2.8, ISL.z1 - 2.8]) if (Math.abs(x - ic[0]) > 6) lamps.push([x, z]);
+    for (let z = ISL.z0 + 16; z <= ISL.z1 - 16; z += 13) for (const x of [ISL.x0 + 2.8, ISL.x1 - 2.8]) lamps.push([x, z]);
+    for (let z = CW.z0 + 8; z < CW.z1; z += 20) for (const x of [ic[0] - 5.4, ic[0] + 5.4]) lamps.push([x, z]);
+    for (let z = CW.z0 + 6; z < CW.z1 - 2; z += 9) for (const dx of [-9.6, 9.6]) trees.push([ic[0] + dx, z, 1.7 + hash1(z * 1.3 + dx) * 0.4]);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const [a, b] of [[40, 30], [30, 40], [42, 42]]) trees.push([ic[0] + sx * a, ic[1] + sz * b, 1.8 + hash1(a * 7 + b + sx * 3) * 0.5]);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, p = [ic[0] + Math.cos(a) * 22.5, ic[1] + Math.sin(a) * 22.5]; benches.push([p[0], p[1], -Math.cos(a), -Math.sin(a)]); }
+  }
+  // a lamp: a black post with a curled arm and two lanterns (lit after dark)
+  {
+    const post = new THREE.CylinderGeometry(0.07, 0.11, 4.6, 8); post.translate(0, 2.3, 0);
+    const arm = new THREE.BoxGeometry(1.3, 0.06, 0.06); arm.translate(0, 4.35, 0);
+    const base = new THREE.CylinderGeometry(0.2, 0.24, 0.5, 8); base.translate(0, 0.25, 0);
+    const pg = mergeGeometries([post, arm, base].map((g) => g.toNonIndexed()));
+    const lg = mergeGeometries([-0.62, 0.62].map((x) => { const g = new THREE.SphereGeometry(0.2, 10, 8); g.translate(x, 4.12, 0); return g.toNonIndexed(); }));
+    const pm = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: '#2b2d30' }), lamps.length);
+    const gm = new THREE.MeshLambertMaterial({ color: '#fff4dc', emissive: '#ffd27a', emissiveIntensity: 0 }); gm.userData.glow = 1.6; NIGHT_GLOW.push(gm);
+    const lm = new THREE.InstancedMesh(lg, gm, lamps.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    lamps.forEach(([x, z], i) => { q.setFromAxisAngle(_vy, Math.atan2(x - KNK.C[0], z - KNK.C[1])); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(1, 1, 1)); pm.setMatrixAt(i, m4); lm.setMatrixAt(i, m4); PROP_COL.circ.push([x, z, 0.2, 4.6]); });
+    pm.castShadow = true; pm.computeBoundingSphere(); lm.computeBoundingSphere(); add(pm); add(lm);
+  }
+  // benches: a slatted seat and back on two cast legs
+  {
+    const parts = [], bx = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); parts.push(g.toNonIndexed()); };
+    bx(1.8, 0.06, 0.45, 0, 0.45, 0); bx(1.8, 0.4, 0.05, 0, 0.72, -0.22); for (const x of [-0.75, 0.75]) bx(0.08, 0.45, 0.45, x, 0.225, 0);
+    const bg = mergeGeometries(parts), im = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ color: '#7a5a3a' }), benches.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    benches.forEach(([x, z, fx, fz], i) => { q.setFromAxisAngle(_vy, Math.atan2(fx, fz)); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m4); PROP_COL.box.push([x, z, fz, -fx, 0.92, 0.3, 0.95]); });
+    im.castShadow = true; im.computeBoundingSphere(); add(im);
+  }
+  {
+    const im = new THREE.InstancedMesh(treeGeo, treeMat, trees.length);
+    trees.forEach(([x, z, s], i) => { _p.set(x, 0, z); _e.set(0, hash1(i * 4.1) * 6.28, 0); _q.setFromEuler(_e); _s.set(s, s * (0.9 + 0.2 * hash1(i * 7)), s); _m.compose(_p, _q, _s); im.setMatrixAt(i, _m); im.setColorAt(i, TREE_COLS[i % 5 === 3 ? 4 : i % 2]); PROP_COL.circ.push([x, z, 0.3 * s + 0.04, 3.4 * s]); });
+    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); add(im);
+  }
+  // ---- the toy train's track: outside the walk, a loop of 2 ft gauge on a gravel bed; the station by Gate 3
+  const TRK = off(OUT, 13.5), tx = [], tz = [], ts = [0];
+  for (let i = 0; i <= N; i++) { const p = TRK[i % N]; tx.push(p[0]); tz.push(p[1]); if (i) ts.push(ts[i - 1] + Math.hypot(tx[i] - tx[i - 1], tz[i] - tz[i - 1])); }
+  const TL = ts[N], tAt = (s) => { s = wmod(s, TL); let i = 1; while (i < N && ts[i] < s) i++; const f = (s - ts[i - 1]) / (ts[i] - ts[i - 1]); return [tx[i - 1] + (tx[i] - tx[i - 1]) * f, tz[i - 1] + (tz[i] - tz[i - 1]) * f]; };
+  {
+    const sl = [], pos = [], idx = [];
+    for (let i = 0; i < N; i++) {
+      const a = [tx[i], tz[i]], b = [tx[i + 1], tz[i + 1]], ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez), vx = -ez / l, vz = ex / l;
+      const k = pos.length / 3; for (const [p, w] of [[a, -0.85], [b, -0.85], [b, 0.85], [a, 0.85]]) pos.push(p[0] + vx * w, 0.03, p[1] + vz * w); idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
+      for (const g of [-0.305, 0.305]) beam(G, [a[0] + vx * g, 0.16, a[1] + vz * g], [b[0] + vx * g, 0.16, b[1] + vz * g], 0.07, 0.1, grey, 0);
+      for (let s = 0.3; s < l; s += 0.6) sl.push([a[0] + ex / l * s, a[1] + ez / l * s, Math.atan2(ex, ez)]);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
+    g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#8a8278' })));
+    const sg = new THREE.BoxGeometry(1.1, 0.1, 0.2), im = new THREE.InstancedMesh(sg, new THREE.MeshLambertMaterial({ color: '#5a4636' }), sl.length);
+    sl.forEach(([x, z, a], i) => { _p.set(x, 0.08, z); _e.set(0, a + Math.PI / 2, 0); _q.setFromEuler(_e); _s.set(1, 1, 1); _m.compose(_p, _q, _s); im.setMatrixAt(i, _m); });
+    im.computeBoundingSphere(); add(im);
+  }
+  // the station: where the track passes nearest the south avenue's west side
+  let sSt = 0, bd = 1e9; for (let s = 0; s < TL; s += 2) { const p = tAt(s), d = Math.hypot(p[0] - 2630, p[1] - 3510); if (d < bd) { bd = d; sSt = s; } }
+  {
+    const p0 = tAt(sSt - 14), p1 = tAt(sSt + 14), ux = (p1[0] - p0[0]) / 28, uz = (p1[1] - p0[1]) / 28, vx = -uz, vz = ux;
+    const sd = (Math.hypot(p0[0] + vx - KNK.C[0], p0[1] + vz - KNK.C[1]) > Math.hypot(p0[0] - KNK.C[0], p0[1] - KNK.C[1])) ? 1 : -1;   // the side away from the lake
+    const cx = (p0[0] + p1[0]) / 2 + vx * sd * 2.6, cz = (p0[1] + p1[1]) / 2 + vz * sd * 2.6;
+    cbox(G, cx, cz, ux, uz, 14, 1.5, 0, 0.3, cope);
+    for (let k = -2; k <= 2; k++) cbox(G, cx + ux * k * 6 + vx * sd * 1.1, cz + uz * k * 6 + vz * sd * 1.1, ux, uz, 0.09, 0.09, 0.3, 3.3, C255(60, 64, 70));
+    cbox(G, cx + vx * sd * 0.4, cz + vz * sd * 0.4, ux, uz, 14.5, 2.3, 3.3, 3.45, C255(196, 60, 46));
+    K.decks.push([cx - ux * 12.6, cz - uz * 12.6, cx + ux * 12.6, cz + uz * 12.6, 0.3, 1.1]);   // the platform: 30 cm, a step up
+    const tex = knSign([['અટલ એક્સપ્રેસ', '800 54px "Noto Sans Gujarati", sans-serif', 52], ['ATAL EXPRESS · KANKARIA', '700 44px "Barlow Condensed", Arial, sans-serif', 122]], 640, 160, '#c43c2e', '#ffffff');
+    for (const f of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.05), new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15 })); b.position.set(cx + vx * (f ? -0.02 : 0.02), 3.95, cz + vz * (f ? -0.02 : 0.02)); b.rotation.y = Math.atan2(vx, vz) + f; add(b); }
+  }
+  // ---- the Atal Express: a little steam engine and five open coaches
+  {
+    const cars = [], mk = (kind, col) => {
+      const g = new THREE.Group(), body = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+      if (kind === 'loco') {
+        body(3.9, 0.35, 1.25, 0, 0.55, 0, '#222');                                    // frame
+        const boil = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.3, 14).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#1f6f3c' })); boil.position.set(0.55, 1.2, 0); boil.castShadow = true; g.add(boil);
+        const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.7, 10), new THREE.MeshLambertMaterial({ color: '#111' })); ch.position.set(1.35, 1.95, 0); g.add(ch);
+        body(1.3, 1.5, 1.35, -1.15, 1.45, 0, '#c4302b'); body(1.45, 0.1, 1.5, -1.15, 2.25, 0, '#111');   // cab and its roof
+        body(0.12, 0.6, 1.3, 1.95, 0.85, 0, '#c4302b');                                // buffer beam
+        for (const sx of [-1.2, 0, 1.2]) for (const sz of [-0.62, 0.62]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 12).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#b8932f' })); w.position.set(sx, 0.34, sz); g.add(w); }
+        cars.push({ g, len: 4.1, w: 1.4 });
+      } else {
+        body(4.2, 0.3, 1.45, 0, 0.55, 0, '#333'); body(4.2, 0.5, 1.45, 0, 0.95, 0, col);   // floor and the low sides
+        for (const x of [-1.9, -0.65, 0.65, 1.9]) for (const z of [-0.66, 0.66]) body(0.07, 1.2, 0.07, x, 1.8, z, '#e9e2d0');
+        body(4.4, 0.08, 1.6, 0, 2.43, 0, '#f2efe6'); body(3.9, 0.4, 0.9, 0, 1.3, 0, '#8a5a3a');   // roof, the bench down the middle
+        for (const sx of [-1.4, 1.4]) for (const sz of [-0.62, 0.62]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#222' })); w.position.set(sx, 0.25, sz); g.add(w); }
+        cars.push({ g, len: 4.4, w: 1.5 });
+      }
+    };
+    mk('loco'); for (const c of ['#2c6fbd', '#e0b32a', '#2c9a57', '#d9572b', '#7b4fb3']) mk('coach', c);
+    for (const c of cars) { c.g.traverse((m) => { if (m.isMesh) m.renderOrder = 10; }); grp.add(c.g); }
+    K.train = { cars, s: sSt + 40, v: 0, vmax: 4.2, at: tAt, TL, sSt, dwell: 12, touch: 0 };
+  }
+  // ---- the balloon on the football ground (Gate 2): a fenced pad, the winch house, the tethered balloon
+  {
+    const bx = 2240, bz = 3122;
+    lathe(G, bx, bz, [[13.5, 0], [13.5, 0.15], [0, 0.15]], 32, cope, 0);
+    for (let s = 0; s < 32; s++) { if (s === 8 || s === 9) continue; const a = s / 32 * Math.PI * 2, b = (s + 1) / 32 * Math.PI * 2; K.col.push([bx + 13.5 * Math.cos(a), bz + 13.5 * Math.sin(a), bx + 13.5 * Math.cos(b), bz + 13.5 * Math.sin(b), 0, 1.2]);
+      beam(G, [bx + 13.5 * Math.cos(a), 1.1, bz + 13.5 * Math.sin(a)], [bx + 13.5 * Math.cos(b), 1.1, bz + 13.5 * Math.sin(b)], 0.06, 0.06, grey, 0); cbox(G, bx + 13.5 * Math.cos(a), bz + 13.5 * Math.sin(a), 1, 0, 0.05, 0.05, 0, 1.15, grey); }
+    cbox(G, bx - 17, bz, 1, 0, 2.2, 2.2, 0, 2.8, C255(222, 216, 204)); cbox(G, bx - 17, bz, 1, 0, 2.5, 2.5, 2.8, 3.0, C255(196, 60, 46));
+    K.col.push([bx - 19.2, bz - 2.2, bx - 14.8, bz - 2.2, 0, 3], [bx - 14.8, bz - 2.2, bx - 14.8, bz + 2.2, 0, 3], [bx - 14.8, bz + 2.2, bx - 19.2, bz + 2.2, 0, 3], [bx - 19.2, bz + 2.2, bx - 19.2, bz - 2.2, 0, 3]);
+    const bg = new THREE.Group(), env = new THREE.Mesh(new THREE.SphereGeometry(10.5, 32, 20), new THREE.MeshLambertMaterial({ map: knBalloonTex(), emissive: '#ffe2b0', emissiveIntensity: 0 }));
+    env.material.userData.glow = 0.25; NIGHT_GLOW.push(env.material); env.position.y = 13.5; env.castShadow = true; bg.add(env);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.35, 8, 28).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#f4b41a' })); ring.position.y = 1.0; ring.castShadow = true; bg.add(ring);
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.2, 28), new THREE.MeshLambertMaterial({ color: '#555' })); floor.position.y = 0.1; bg.add(floor);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#444' })); l.position.set(Math.cos(a) * 2.6, 2.4, Math.sin(a) * 2.6); bg.add(l); }
+    bg.position.set(bx, 0.2, bz); bg.traverse((m) => { if (m.isMesh) m.renderOrder = 10; }); grp.add(bg);
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 5), new THREE.MeshLambertMaterial({ color: '#333' })); cab.renderOrder = 10; grp.add(cab);
+    K.balloon = { g: bg, cab, x: bx, z: bz, t: 40 };
+    const tex = knSign([['બલૂન સફારી', '800 54px "Noto Sans Gujarati", sans-serif', 54], ['BALLOON SAFARI · GATE 2', '700 44px "Barlow Condensed", Arial, sans-serif', 122]], 640, 160, '#1f5fae', '#ffffff');
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })); b.position.set(bx - 14.65, 2.1, bz); b.rotation.y = Math.PI / 2; add(b);
+  }
+  // ---- Gate 3 on Lala Lajpat Rai Marg, and the avenue from it to the lake
+  {
+    const gx = (BR.x0 + BR.x1) / 2, gz = 3642, half = 7.5;
+    for (const sg of [-1, 1]) {
+      cbox(G, gx + sg * half, gz, 1, 0, 1.2, 1.2, 0, 8.2, stone); cbox(G, gx + sg * half, gz, 1, 0, 1.45, 1.45, 8.2, 8.6, stoneD);
+      for (const y of [1.0, 4.2]) cbox(G, gx + sg * half, gz, 1, 0, 1.32, 1.32, y, y + 0.3, stoneD);
+      cbox(G, gx + sg * (half + 4.5), gz + 1, 1, 0, 1.8, 1.6, 0, 2.7, C255(226, 220, 206)); cbox(G, gx + sg * (half + 4.5), gz + 1, 1, 0, 2.1, 1.9, 2.7, 2.95, C255(196, 60, 46));   // ticket windows
+      K.col.push(...[[-1.2, -1.2, 1.2, -1.2], [1.2, -1.2, 1.2, 1.2], [1.2, 1.2, -1.2, 1.2], [-1.2, 1.2, -1.2, -1.2]].map(([a, b, c, d]) => [gx + sg * half + a, gz + b, gx + sg * half + c, gz + d, 0, 8.6]));
+      PROP_COL.box.push([gx + sg * (half + 4.5), gz + 1, 1, 0, 1.8, 1.6, 2.95]);
+    }
+    cbox(G, gx, gz, 1, 0, half + 1.2, 0.9, 6.4, 8.2, stoneD);
+    const tex = knSign([['કાંકરિયા લેકફ્રન્ટ', '800 92px "Noto Sans Gujarati", sans-serif', 88], ['KANKARIA LAKEFRONT  ·  GATE 3', '700 62px "Barlow Condensed", Arial, sans-serif', 196]], 1280, 256, '#7a2e22', '#ffe9c2');
+    for (const f of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 1.65), new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.2 })); b.position.set(gx, 7.3, gz + (f ? -0.92 : 0.92)); b.rotation.y = f; add(b); }
+    // the avenue: pavers from the gate to the walk
+    const z0 = off(OUT, 8)[16][1], pos = [], uv = [];
+    for (const [x, z] of [[gx - 6, z0], [gx + 6, z0], [gx + 6, gz], [gx - 6, z0], [gx + 6, gz], [gx - 6, gz]]) { pos.push(x, 0.045, z); uv.push(x / 2.2, z / 2.2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
+    g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
+    K.gate = [gx, gz];
+  }
+  const m0 = G.mesh(SD_MAT); m0.castShadow = true; m0.receiveShadow = true; add(m0);
+  group.ground.add(grp); K.meshes = grp; WCOL.stale = true; dirty = true;
+}
+// ---- the moving parts: the fountain's jets, the train round its loop (it waits at the station and stops for you), the
+// balloon going up and down; people at the railing, on the causeway, round the fountain
+const KN_PPL = (() => {
+  const out = [], P = KNK.off(KNK.OUT, 1.6);
+  for (let i = 0; i < KNK.OUT.length; i += 2) { const a = P[i], b = P[(i + 1) % P.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; out.push([m[0], m[1], Math.atan2(KNK.C[1] - m[1], KNK.C[0] - m[0]), hash1(i * 1.7)]); }
+  const ic = [(KNK.ISL.x0 + KNK.ISL.x1) / 2, (KNK.ISL.z0 + KNK.ISL.z1) / 2];
+  for (let k = 0; k < 7; k++) { const a = k * 0.9 + 0.3, r = 12.4; out.push([ic[0] + Math.cos(a) * r, ic[1] + Math.sin(a) * r, a + Math.PI, hash1(k * 5.3 + 2)]); }
+  for (let z = KNK.CW.z0 + 25; z < KNK.CW.z1; z += 45) out.push([ic[0] + (hash1(z) - 0.5) * 6, z, Math.PI / 2 + (hash1(z * 3) < 0.5 ? 0 : Math.PI), hash1(z * 0.37)]);
+  return out;
+})();
+function stepKankaria(dt) {
+  const K = KNK; if (!K.meshes) return;
+  const P = WALK.P, near = Math.hypot(P.x - K.C[0], P.z - K.C[1]) < 1200 || Math.hypot(pcam.position.x - K.C[0], pcam.position.z - K.C[1]) < 1500;
+  if (!near) return;
+  // fountain: each jet's height follows a slow wave round the ring; colours after dark
+  const F = K.fountain; F.t += dt;
+  const night = U.uNight.value, c = new THREE.Color();
+  for (let k = 0; k < F.n; k++) {
+    const mid = k === F.n - 1, inner = k >= 24 && !mid, a = (inner ? (k - 24) / 12 : k / 24) * Math.PI * 2, r = mid ? 0 : inner ? 3.6 : 7.6;
+    const h = mid ? 7.5 + 3 * Math.sin(F.t * 0.9) : inner ? 3.5 + 2 * Math.sin(F.t * 1.3 + k) : 2.4 + 1.8 * Math.sin(F.t * 1.7 + k * 0.7) + 1.0 * Math.sin(F.t * 0.6 - a * 2);
+    _p.set(F.x + Math.cos(a) * r, 0.3, F.z + Math.sin(a) * r); _q.identity(); _s.set(mid ? 2.4 : 1, Math.max(0.2, h), mid ? 2.4 : 1); _m.compose(_p, _q, _s); F.im.setMatrixAt(k, _m);
+    if (night > 0.3) F.im.setColorAt(k, c.setHSL(wmod(F.t * 0.05 + k / F.n, 1), 0.9, 0.62)); else F.im.setColorAt(k, c.set('#e8f6ff'));
+  }
+  F.im.instanceMatrix.needsUpdate = true; if (F.im.instanceColor) F.im.instanceColor.needsUpdate = true;
+  F.bm.opacity = 0.32 * clamp((night - 0.35) / 0.3, 0, 1); F.beams.visible = F.bm.opacity > 0.01;
+  if (F.beams.visible) for (let k = 0; k < 8; k++) {   // the light show: beams swinging up out of the fountain
+    const a = k / 8 * Math.PI * 2 + F.t * 0.25, tilt = 0.35 + 0.25 * Math.sin(F.t * 0.7 + k);
+    _p.set(F.x + Math.cos(a) * 9, 0.6, F.z + Math.sin(a) * 9); _e.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt); _q.setFromEuler(_e); _s.set(1, 70, 1); _m.compose(_p, _q, _s); F.beams.setMatrixAt(k, _m);
+  }
+  if (F.beams.visible) F.beams.instanceMatrix.needsUpdate = true;
+  // the train: 4.2 m/s, a stop at the station each lap; it brakes for anyone on the line ahead and stands while touched
+  const T = K.train, now = performance.now(), loco = T.cars[0];
+  let want = T.vmax;
+  if (T.dw > 0) { T.dw -= dt; want = 0; }
+  else { const toSt = wmod(T.sSt - T.s, T.TL); if (toSt < 14) want = Math.min(want, Math.max(0.4, toSt * 0.35)); if (toSt < 0.5 && T.v < 0.6) { T.dw = T.dwell; T.s = T.sSt + 0.6; } }
+  if (now - T.touch < 1200) want = 0;
+  if (loco.x !== undefined && WALK.mode && Math.abs(P.y || 0) < 2) {   // someone on the track just ahead
+    const ax = P.x - loco.x, az = P.z - loco.z, al = ax * loco.hx + az * loco.hz, lat = Math.abs(-ax * loco.hz + az * loco.hx);
+    if (al > 1.5 && al < 9 && lat < 1.4) want = 0;
+  }
+  T.v += clamp(want - T.v, -2.5 * dt, 0.9 * dt); T.s = wmod(T.s + T.v * dt, T.TL);
+  let s = T.s;
+  for (const car of T.cars) {
+    const a = T.at(s + car.len / 2), b = T.at(s - car.len / 2), hx = a[0] - b[0], hz = a[1] - b[1], l = Math.hypot(hx, hz) || 1;
+    car.x = (a[0] + b[0]) / 2; car.z = (a[1] + b[1]) / 2; car.hx = hx / l; car.hz = hz / l; car.vx = car.hx * T.v; car.vz = car.hz * T.v;
+    car.g.position.set(car.x, 0.18, car.z); car.g.rotation.y = Math.atan2(-car.hz, car.hx);
+    s -= car.len + 0.5;
+  }
+  // the balloon: on the pad 40 s, up over 100 s to 105 m, 60 s at the top, down over 100 s
+  const B = K.balloon; B.t = wmod(B.t + dt, 300);
+  const t = B.t, e = (x) => x * x * (3 - 2 * x), h = t < 40 ? 0 : t < 140 ? 105 * e((t - 40) / 100) : t < 200 ? 105 : 105 * (1 - e((t - 200) / 100));
+  B.g.position.set(B.x + Math.sin(t * 0.1) * Math.min(1, h / 40) * 1.5, 0.2 + h, B.z + Math.cos(t * 0.07) * Math.min(1, h / 40) * 1.2);
+  const gx = B.g.position.x, gy = B.g.position.y, gz = B.g.position.z, cl = Math.max(0.01, gy - 0.2);
+  B.cab.position.set((gx + B.x) / 2, 0.2 + cl / 2, (gz + B.z) / 2); B.cab.scale.set(1, cl, 1); B.cab.lookAt(gx, gy, gz); B.cab.rotateX(Math.PI / 2); B.cab.visible = h > 0.3;
+  // people: made within 130 m of you, dropped past 200 m
+  if ((K.pplT -= dt) > 0 || CHAR.state !== 2) return; K.pplT = 0.5;
+  let made = 0;
+  KN_PPL.forEach(([x, z, th, h], i) => {
+    const d = Math.hypot(x - P.x, z - P.z), e2 = K.ppl.get(i);
+    if (e2 && d > 200) { chDispose(e2.C); e2.H.removeFromParent(); K.ppl.delete(i); return; }
+    if (!e2 && d < 130 && made < 2) {
+      const C = mkPerson(h, h > 0.5); if (!C) return; made++;
+      const H = new THREE.Group(); H.add(C.root); scene.add(H); H.position.set(x, 0.05, z); H.rotation.y = Math.atan2(-Math.sin(th), Math.cos(th));
+      chPlay(C, 'Idle', 0); C.mixer.update(0.3 + h * 2); K.ppl.set(i, { C, H });
+    }
+  });
+  for (const e2 of K.ppl.values()) { const d = Math.hypot(e2.H.position.x - P.x, e2.H.position.z - P.z); if (d < 45) e2.C.mixer.update(0.5); const lod = d > 22 ? 1 : 0; if (lod !== e2.C.lod) { e2.C.lod = lod; chVis(e2.C); } }
+}
+
 // ================================================================ jobs: deliveries from Manek Chowk
 // Two counters at the market's south end. The yellow one: food delivery. Take an order (E), collect it from the stall that
 // made it (E) and take it to the customer, on foot, on your own scooter or by bus: the parcel goes with you. The blue one:
@@ -5091,6 +5948,7 @@ const JOB_DESKS = [
   { kind: 'bus', x: 1391.2, z: 1301.6, col: '#4cc3ff', say: '<b>E</b> take a Janmarg courier job<small>Ride a BRTS bus one stop, deliver the parcel from there</small>' },
 ];
 const JOB = { cur: null, fx: null, desks: null, box: null, uiT: 0, places: null };
+const JOB_STOP_R = 2.3;   // the drop-off ring's outer edge (2.1 m) and a little give
 function curbPoint(x, z) {   // the footpath of the nearest road, on the side facing (x, z) (findSpawn without moving the collision)
   const i = nearestRoad(x, z), R = ROADS; if (i < 0) return [x, z, -1];
   const p0 = R.start[i], c = R.lens[i]; let bd = 1e18, bx = x, bz = z, nx = 0, nz = 1;
@@ -5200,8 +6058,9 @@ function jobDone() {
 }
 const fmtClock = (t) => { const s = Math.max(0, Math.ceil(t)); return `${(s / 60) | 0}:${String(s % 60).padStart(2, '0')}`; };
 function jobPrompt() {
-  const W = WALK, P = W.P; if (W.ride || W.seat || !MKC.meshes) return '';
-  const J = JOB.cur;
+  const W = WALK, P = W.P, J = JOB.cur;
+  if (J && J.phase === 'go' && J.inR) return W.mode === 'walk' ? `Stop here to hand over the <b>${J.what}</b>` : `<b>Brake</b> and stop on the ring to hand over the <b>${J.what}</b>`;
+  if (W.ride || W.seat || !MKC.meshes) return '';
   if (!J) { const D = W.mode === 'walk' && !W.food && deskNear(P); return D ? D.say : ''; }
   if (J.kind === 'food' && W.mode === 'walk' && mkStallNear(P) === J.st) return J.phase === 'pick' ? `<b>E</b> collect the order: <b>${J.what}</b>` : `Take it to <b>${J.to.name}</b>`;
   return '';
@@ -5242,14 +6101,20 @@ function stepJob(dt) {
     if (J.phase === 'go') J.t += dt;
     const box = JOB.box;   // in your hands on foot; on the back of a cycle or scooter; on the seat of an auto
     if (W.mode === 'walk') box.position.set(0.4, 1.0, 0); else if (W.mode === 'auto') box.position.set(0.15, 0.95, 0.42); else box.position.set(-0.62, 0.86, 0);
-    if (J.phase === 'go' && !W.ride && Math.hypot(P.x - T.x, P.z - T.z) < 3.2) { jobDone(); return; }
+    if (J.phase === 'go') {   // you hand it over by stopping on the ring: riding or running through it doesn't count
+      J.inR = !W.ride && Math.hypot(P.x - T.x, P.z - T.z) < JOB_STOP_R;
+      const sp = J.lp ? Math.hypot(P.x - J.lp[0], P.z - J.lp[1]) / Math.max(dt, 1e-3) : 99; J.lp = [P.x, P.z];   // how fast you are really going
+      J.hold = J.inR && sp < 0.35 ? (J.hold || 0) + dt : 0;
+      if (J.hold > 0.45) { jobDone(); return; }
+    }
   }
   const col = J.kind === 'bus' && J.phase !== 'go' ? '#4cc3ff' : '#ffc53d';
   for (const m of F.mats) m.color.set(col);
   F.mark.visible = true; F.mark.position.set(T.x, groundAt(T.x, T.z, (foc.y || P.y || 0) + 1), T.z);
-  F.ring.material.opacity = 0.45 + 0.3 * Math.sin(performance.now() / 260);
-  const dx = T.x - foc.x, dz = T.z - foc.z;
-  F.arrow.visible = Math.hypot(dx, dz) > 6 && !W.ride;
+  F.ring.material.opacity = J.inR ? 0.95 : 0.45 + 0.3 * Math.sin(performance.now() / 260);   // solid while you're on it
+  const dx = T.x - foc.x, dz = T.z - foc.z, dd = Math.hypot(dx, dz);
+  F.mats[0].opacity = 0.28 * smoothstep(5, 18, dd);   // the beam is for finding the place: close by, only the ring
+  F.arrow.visible = dd > 6 && !W.ride;
   if (F.arrow.visible) { F.arrow.position.set(P.x, (P.y || 0) + (W.mode === 'walk' ? 2.3 : 2.5), P.z); F.arrow.rotation.set(0, Math.atan2(dx, dz), 0); }
   if ((JOB.uiT -= dt) <= 0) { JOB.uiT = 0.25; jobUI(); }
 }
@@ -5273,7 +6138,7 @@ function jobUI(force) {
   }
   const left = J.T - J.t;
   K.textContent = left < 0 ? 'Late' : fmtClock(left);
-  X.innerHTML = `<b>${J.what}</b> to <b>${J.to.name}</b> · ${dist}`;
+  X.innerHTML = m < 25 ? `<b>Stop on the ring</b> to hand over the ${J.what} · ${dist}` : `<b>${J.what}</b> to <b>${J.to.name}</b> · ${dist}`;
   e.classList.toggle('late', left < 0); e.classList.toggle('hurry', left >= 0 && left < 20);
 }
 // Manek Chowk on the map's go-straight-to list: you arrive at the market's south end, looking up the aisle
@@ -8638,6 +9503,10 @@ function* colBuildJob(x, z) {
   for (const [ax, az, bx, bz, h0, h1, hw] of ATAL_COL.decks) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h0, h1, hw, h1 - h0, h1 - h0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
   for (const [ax, az, bx, bz, y0, y1] of ATAL_COL.walls) add(ax, az, bx, bz, y0, y1, 2);
   for (const [ax, az, bx, bz, y0, y1] of FP_COL) add(ax, az, bx, bz, y0, y1, 3);
+  // Sidi Saiyyed Mosque: its walls, the compound wall and fence, the tank's rim; the plinth you step up onto
+  for (const [ax, az, bx, bz, y0, y1] of SIDI.col) add(ax, az, bx, bz, y0, y1, 0);
+  for (const [ax, az, bx, bz, y0, y1] of KNK.col) add(ax, az, bx, bz, y0, y1, 6);
+  for (const [ax, az, bx, bz, h, hw] of [...SIDI.decks, ...KNK.decks]) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h, h, hw, 0, 0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
   if (TR && TR.metro) for (const [px, pz, ux, uz, top, base] of TR.metro.piers) if (Math.abs(px - x) < R && Math.abs(pz - z) < R) box(px, pz, ux, uz, 0.95, 1.1, base, top - 2.1);
   // BRTS: the railings along the busway, and the stations: glass sides, a raised platform you reach up the end ramps
   for (const rn of BRTS_RAILS) {
@@ -9293,7 +10162,7 @@ function stepWalk(dt) {
   if (W.av && W.av.mixer && W.mode !== 'walk' && !W.ride && (W.mode === 'cycle' || (W.rideMesh && W.rideMesh.userData.own))) ridePose(W.av, W.mode, W.crank || 0);
   chLightStep(); treeLod(dt);
   stepPedPool(dt);
-  stepManek(dt); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
+  stepManek(dt); stepSidi(dt); stepKankaria(dt); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
   // --- camera
   if (W.panel) { W.yaw = lerpAng(W.yaw, Math.atan2(Math.cos(P.th), Math.sin(P.th)), Math.min(1, dt * 4)); W.pitch = lerp(W.pitch, 0.1, Math.min(1, dt * 4)); }
   else if (!W.ride && performance.now() - W.lookT > (W.mode === 'walk' ? 2500 : 1500) && Math.abs(P.v) > 1.5) W.yaw = lerpAng(W.yaw, Math.atan2(-Math.cos(P.th), -Math.sin(P.th)), Math.min(1, dt * (W.mode === 'walk' ? 1.2 : 2.2)));   // swing in behind, GTA style
@@ -9493,6 +10362,9 @@ function carPush(P, r) {   // traffic is solid, and so is anything you left park
     const tr = BA[q], al = pushOut(P, r, bx, bz, BA[q + 3], BA[q + 4], 6.05, 1.3, tr.vx || 0, tr.vz || 0);
     if (P === WALK.P && al === al && al > -3.5) tr.touch = now;   // touched you with its front or side: it stops (not when you hit its back)
   }
+  const KT = KNK.train;   // the Atal Express round Kankaria: solid, and it stands still while it touches you
+  if (KT && KT.cars[0].x !== undefined && (P.y || 0) < 2.6 && Math.abs(KNK.C[0] - P.x) < 420 && Math.abs(KNK.C[1] - P.z) < 420)
+    for (const c of KT.cars) { if (Math.abs(c.x - P.x) > far || Math.abs(c.z - P.z) > far) continue; const al = pushOut(P, r, c.x, c.z, c.hx, c.hz, c.len / 2, c.w / 2, c.vx, c.vz); if (P === WALK.P && al === al) KT.touch = now; }
   const T = TRAF; if (!T || !T.shown) return;
   for (const c of T.cars) {
     if (c.dead || Math.abs(c.x - P.x) > far || Math.abs(c.z - P.z) > far) continue;
@@ -9972,7 +10844,7 @@ async function boot() {
   buildGround();
   setProgress(0.6, `Paving ${META.counts.roads.toLocaleString()} road segments…`); await tick();
   buildRoads();
-  buildAirport(); if (CFG.buildings) { buildPolExtras(); buildDarwajas(); } buildLandmarks3D();
+  buildAirport(); if (CFG.buildings) { buildPolExtras(); buildDarwajas(); buildSidi(); } buildKankaria(); buildLandmarks3D();
   setProgress(0.61, 'Building the riverfront and the metro…'); await tick();
   buildRiverfront(); await tick(); buildRiverProps(); await tick(); buildFlowerPark(); await tick();
   setProgress(0.615, 'Laying the metro and the BRTS…'); buildMetro(); await tick(); buildBRTS(); await tick();
@@ -10030,7 +10902,7 @@ function busCheck() {   // debug: every leg both ways - fallbacks, tightest turn
   } });
   return out;
 }
-window.AMD = { IC, JOB, jobPlaces, jobTarget, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
+window.AMD = { IC, JOB, SIDI, KNK, jobPlaces, jobTarget, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
 requestAnimationFrame(frame);
 boot().catch((e) => {
   console.error(e);
