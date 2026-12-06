@@ -65,7 +65,7 @@ if (ZONE) {
 // the live game starts on foot (CFG.start): no city-map controls there (search, zoom, rotate, time of day), so it gets its own tips
 const TIPS = CFG.start ? [
   'Tap <b>Ride</b> (or press <b>C</b>) for a cycle, a scooter or your own rickshaw.',
-  'Open the <b>Map</b> (<b>M</b>) to see the whole city and go straight to <b>I ❤ Amdavad</b>, <b>Manek Chowk</b>, <b>Sidi Saiyyed ni Jali</b> or <b>Kankaria Lake</b>.',
+  'Open the <b>Map</b> (<b>M</b>) to see the whole city and go straight to <b>I ❤ Amdavad</b>, <b>Manek Chowk</b>, <b>Sidi Saiyyed ni Jali</b>, <b>Kankaria Lake</b>, <b>Narendra Modi Stadium</b> or <b>Adalaj Stepwell</b>.',
   'Bump into someone and they will tell you off. Amdavadi style.',
 ] : [
   CFG.buildings && 'Every building footprint and height comes from <b>VEDAS / ISRO-SAC</b> survey data — about 137,000 of them.',
@@ -3289,6 +3289,8 @@ function travelPlaces() {
   if (MANEK) out.push({ id: 'manek', name: 'Manek Chowk', sub: 'Night food market', x: MANEK.spawn[0], z: MANEK.spawn[1], face: MANEK.face });
   if (SIDI.meshes) { const p = SIDI.F(19.5, -7.75), f = SIDI.F(4, 0); out.push({ id: 'sidi', name: 'Sidi Saiyyed Mosque', sub: 'Sidi Saiyyed ni Jali', x: p[0], z: p[2], face: [f[0], f[2]] }); }
   if (KNK.meshes) out.push({ id: 'kankaria', name: 'Kankaria Lake', sub: 'Nagina Wadi, toy train, balloon', x: (KNK.BR.x0 + KNK.BR.x1) / 2, z: KNK.BR.z1 + 6, face: [(KNK.BR.x0 + KNK.BR.x1) / 2, KNK.C[1]] });
+  if (NMS.meshes) { const p = NMS.P(NMS.R.stair + 12, NMS.TUN), f = NMS.C; out.push({ id: 'stadium', name: 'Narendra Modi Stadium', sub: 'Motera · world\'s largest cricket ground', x: p[0], z: p[2], face: [f[0], f[1]] }); }
+  if (ADJ.meshes) { const p = ADJ.F(-8, 0), f = ADJ.F(10, 0); out.push({ id: 'adalaj', name: 'Adalaj Stepwell', sub: 'Rudabai ni Vav · 1499', x: p[0], z: p[2], face: [f[0], f[2]] }); }
   return out;
 }
 function travelTo(T) {
@@ -3797,7 +3799,8 @@ function buildRiverfront() {
     for (let j = 0; j + 1 < P.length; j += 2) { const v = new THREE.Vector2(P[j], P[j + 1]); if (!ring.length || ring[ring.length - 1].distanceTo(v) > 0.01) ring.push(v); }
     if (ring.length > 3 && ring[0].distanceTo(ring[ring.length - 1]) < 0.01) ring.pop();
     const S = 140000, outer = [new THREE.Vector2(-S, -S), new THREE.Vector2(S, -S), new THREE.Vector2(S, S), new THREE.Vector2(-S, S)];
-    const all = outer.concat(ring), faces = THREE.ShapeUtils.triangulateShape(outer, [ring]);
+    const extra = LID_HOLES.map((h) => h.map(([x, z]) => new THREE.Vector2(x, z)));   // the stepwell's trench (and anything else sunk)
+    const all = outer.concat(ring, ...extra), faces = THREE.ShapeUtils.triangulateShape(outer, [ring, ...extra]);
     const pos = new Float32Array(all.length * 3); all.forEach((v, k) => { pos[k * 3] = v.x; pos[k * 3 + 1] = -0.12; pos[k * 3 + 2] = v.y; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(faces.flat());
     const lid = new THREE.Mesh(g, LIDMAT); lid.renderOrder = 5.5; lid.frustumCulled = false; lid.receiveShadow = false; out.push(lid);
@@ -5960,6 +5963,618 @@ function stepKankaria(dt) {
     }
   });
   for (const e2 of K.ppl.values()) { const d = Math.hypot(e2.H.position.x - P.x, e2.H.position.z - P.z); if (d < 45) e2.C.mixer.update(0.5); const lod = d > 22 ? 1 : 0; if (lod !== e2.C.lod) { e2.C.lod = lod; chVis(e2.C); } }
+}
+
+// ---------------------------------------------------------------- Narendra Modi Stadium (Motera)
+// The world's largest cricket ground (Populous with Walter P Moore and L&T, opened 2020, 132,000 seats), on its survey
+// ring: from above the roof is a band 118-158 m from the centre (2298, -6321), the published roof perimeter is about
+// 1,000 m (r 159). A circular two-tier bowl: the lower tier in orange and yellow, a continuous glazed ribbon of
+// hospitality boxes, the upper tier in blue, with triangle motifs across both. Round the outside a ring of white
+// Y-shaped precast columns (30 m) in front of light louvres carries a perimeter steel truss 10.5 m deep at about 40 m;
+// from it a translucent white PTFE membrane roof cantilevers 30 m in over the upper tier, with a continuous ring of LED
+// floodlights along its inner edge in place of light towers. People walk on a podium 7 m up (traffic below it), reached
+// by broad flights of stairs. The pitch runs north-south, with white sightscreens at both ends and two big screens.
+// The players' tunnel comes out under the east stand, where the name stands at the foot of the stairs.
+const NMS = (() => {
+  const C = [2298.0, -6321.0];
+  const R = { rope: 71, board: 88, front: 92, lo1: 124, boxB: 130, upF: 120, up1: 147, fac: 152, ringI: 149, ringO: 155, roofI: 119, roofO: 158, pod: 172, stair: 184, apron: 188, clear: 186 };
+  const Y = { lo0: 1.6, lo1: 17.4, hb1: 23.6, up0: 25.0, up1: 39.0, pod: 7.0, podB: 5.6, tr0: 39.5, tr1: 50.0, mI: 47.6, mO: 50.1, tun: 4.6 };
+  const P = (r, th, y = 0) => [C[0] + r * Math.cos(th), y, C[1] + r * Math.sin(th)];
+  const polar = (x, z) => [Math.hypot(x - C[0], z - C[1]), Math.atan2(z - C[1], x - C[0])];
+  const inside = (x, z) => Math.hypot(x - C[0], z - C[1]) < R.clear;
+  const D2R = Math.PI / 180;
+  const STAIRS = [-15, 15, 60, 120, 180, 240, 300].map((d) => d * D2R), SW = 11;   // stair centres (0 = east, 90 = south), half-width
+  const TUN = 0, TW = 4;   // the players' tunnel, out of the east stand: its direction and half-width
+  const angIn = (th, c, hw, r) => { let d = Math.atan2(Math.sin(th - c), Math.cos(th - c)); return Math.abs(d) * r < hw; };
+  const M = { C, R, Y, P, polar, inside, STAIRS, SW, TUN, TW, angIn, x: C[0], z: C[1], built: false, col: [], decks: [], ramps: [], meshes: null, ppl: null };
+  CLEAR_AREAS.push({ x: C[0], z: C[1], r: R.clear, inside });
+  PLACES.push({ name: 'Narendra Modi Stadium', test: (x, z) => inside(x, z) });
+  return M;
+})();
+// the stadium's surfaces: kind (aR.x) 0 white concrete, 1 lower-tier seats, 2 upper-tier seats, 3 hospitality glass,
+// 4 louvres, 5 the field, 6 roof membrane, 7 LED floodlights, 8 boundary boards, 9 dark glazing / underside, 10 paving
+const NMS_MAT = hook(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), {
+  vHead: 'attribute vec4 aR; varying vec4 vR;', vBody: 'vR = aR;', fHead: 'varying vec4 vR; uniform vec2 uNC;',
+  uniforms: { uNC: { value: new THREE.Vector2(NMS.C[0], NMS.C[1]) } },
+  fColor: `
+  float k = vR.x; vec2 q = vWPos.xz - uNC; float r = length(q), th = atan(q.y, q.x);
+  float px = length(fwidth(vWPos)); float det = 1.0 - smoothstep(0.08, 0.5, px);
+  vec3 c = diffuseColor.rgb; xEm = vec3(0.0);
+  if (k < 0.5) {
+    c *= 0.92 + 0.08 * vnoise(mod(vWPos.xz * 0.7 + vWPos.y, 1024.0));
+    xEm = c * 0.12 * uNight;
+  } else if (k < 2.5) {
+    // seats: 64 bays round the bowl, an aisle at each edge, rows of 0.8 m; triangles rising across each bay
+    float bay = th / 6.2831853 * 64.0, f = fract(bay), s = (k < 1.5) ? clamp((r - 92.0) / 32.0, 0.0, 1.0) : clamp((r - 120.0) / 27.0, 0.0, 1.0);
+    float tri = abs(f - 0.5) * 2.0, up = step(tri, s * 1.15 - 0.08), alt = step(0.5, fract(floor(bay) * 0.5));
+    vec3 a = (k < 1.5) ? mix(vec3(0.96,0.53,0.13), vec3(0.98,0.78,0.20), up) : mix(vec3(0.10,0.27,0.62), vec3(0.18,0.47,0.80), up);
+    if (k > 1.5 && fract(s * 3.0) < 0.06) a = vec3(0.95,0.55,0.15);                  // the orange bands in the blue tier
+    a = mix(a, a * vec3(0.92,0.95,1.0), alt * 0.25);
+    float row = fract(r / 0.8); a *= 1.0 - 0.32 * smoothstep(0.62, 0.9, row) * det;     // the seat backs' shadow line
+    float aisle = min(f, 1.0 - f) * 6.2831853 * r / 64.0; a = mix(vec3(0.70,0.70,0.68), a, smoothstep(0.55, 0.75, aisle));
+    c = pow(a, vec3(2.2)) * (0.85 + 0.15 * h21(floor(vec2(th * 400.0, r / 0.8))));
+    xEm = c * 0.55 * uNight;
+  } else if (k < 3.5) {
+    float m = step(0.92, fract(th * r / 3.0)) * det; c = mix(vec3(0.020,0.045,0.055), vec3(0.20,0.20,0.20), m);
+    xEm = vec3(1.0, 0.78, 0.48) * 0.55 * uNight * (1.0 - m) * (0.6 + 0.4 * h21(floor(vec2(th * r / 3.0, vWPos.y / 3.0))));
+  } else if (k < 4.5) {
+    float fin = fract(th * r / 1.1); c *= mix(0.62, 1.0, smoothstep(0.12, 0.3, fin) * smoothstep(0.98, 0.8, fin) * det + (1.0 - det) * 0.8);
+  } else if (k < 5.5) {
+    // the field: mown in 9 m bands north-south, the square, the pitch with its creases, the 30-yard ring, the rope
+    vec3 g = vec3(0.20,0.47,0.16) * (mod(floor((q.x + 400.0) / 9.0), 2.0) < 1.0 ? 1.0 : 0.82);
+    g *= 0.9 + 0.12 * vnoise(mod(vWPos.xz * 0.8, 1024.0));
+    if (abs(q.x) < 13.0 && abs(q.y) < 14.0) g = mix(g, vec3(0.42,0.52,0.25), 0.55);
+    if (abs(q.x) < 1.52 && abs(q.y) < 10.06) g = vec3(0.72,0.60,0.40) * (0.9 + 0.1 * vnoise(vWPos.xz * 3.0));
+    float cr = min(min(abs(abs(q.y) - 8.84), abs(abs(q.y) - 10.06)), 9.0);
+    if (abs(q.x) < 1.83 && cr < 0.04 + 0.02 * (1.0 - det)) g = vec3(0.95);
+    if (abs(r - 27.43) < 0.08 && fract(th * 27.43 / 1.4) < 0.6) g = vec3(0.92);
+    if (abs(r - 71.0) < 0.22) g = vec3(0.92,0.92,0.95);
+    g = mix(g, g * 0.8, smoothstep(80.0, 92.0, r));
+    c = pow(g, vec3(2.2)); xEm = c * 0.75 * uNight;
+  } else if (k < 6.5) {
+    float rib = step(0.94, fract(th / 6.2831853 * 96.0)) * det; c *= 1.0 - 0.18 * rib; xEm = c * 0.25 * uNight + c * 0.08;
+  } else if (k < 7.5) {
+    c = vec3(0.9, 0.92, 1.0); xEm = vec3(1.0, 0.97, 0.92) * (0.35 + 6.0 * uNight);
+  } else if (k < 8.5) {
+    float s = fract(th * r / 12.0); vec3 a = s < 0.5 ? vec3(0.08,0.22,0.62) : vec3(0.02,0.45,0.72);
+    if (abs(fract(vWPos.y / 0.9) - 0.5) < 0.12 && fract(th * r / 1.2) < 0.7) a = vec3(0.95);
+    c = pow(a, vec3(2.2)); xEm = c * (0.35 + 1.6 * uNight);
+  } else if (k < 9.5) {
+    c = vec3(0.035,0.04,0.045); float m = step(0.9, fract(th * r / 2.4)) * det; c = mix(c, vec3(0.30), m); xEm = vec3(1.0,0.8,0.5) * 0.4 * uNight * (1.0 - m);
+  } else if (k < 10.5) {
+    vec2 t = vWPos.xz / vec2(1.2, 0.6); vec2 f = abs(fract(t) - 0.5);
+    c *= 1.0 - 0.12 * max(smoothstep(0.44, 0.5, f.x), smoothstep(0.42, 0.5, f.y)) * det;
+    c *= 0.92 + 0.1 * vnoise(mod(vWPos.xz * 0.5, 1024.0));
+  } else {
+    c *= 0.92 + 0.08 * vnoise(mod(vWPos.xz * 0.7 + vWPos.y, 1024.0));
+  }
+  diffuseColor.rgb = c;`,
+});
+// a surface swept round the bowl: profile [[r, y], ...] between angles t0..t1 in n steps; normals point inward and up
+// (towards the field) unless out; aR = [kind, ...]
+function nmsSweep(G, prof, t0, t1, n, col, kind, out = false) {
+  const { P } = NMS;
+  for (let j = 0; j < prof.length - 1; j++) {
+    const [r0, y0] = prof[j], [r1, y1] = prof[j + 1], dr = r1 - r0, dy = y1 - y0, l = Math.hypot(dr, dy) || 1;
+    let nr = -dy / l, ny = dr / l; if (out) { nr = -nr; ny = -ny; }
+    for (let i = 0; i < n; i++) {
+      const a = t0 + (t1 - t0) * i / n, b = t0 + (t1 - t0) * (i + 1) / n, nA = [nr * Math.cos(a), ny, nr * Math.sin(a)], nB = [nr * Math.cos(b), ny, nr * Math.sin(b)];
+      const e = [kind, 0, 0, 0], p0 = P(r0, a, y0), p1 = P(r0, b, y0), p2 = P(r1, b, y1), p3 = P(r1, a, y1);
+      const i0 = G.v(...p0, ...nA, e, col), i1 = G.v(...p1, ...nB, e, col), i2 = G.v(...p2, ...nB, e, col), i3 = G.v(...p3, ...nA, e, col);
+      const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p3[0] - p0[0], vy = p3[1] - p0[1], vz = p3[2] - p0[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, m = [(nA[0] + nB[0]), (nA[1] + nB[1]), (nA[2] + nB[2])];
+      if (cx * m[0] + cy * m[1] + cz * m[2] >= 0) G.q(i0, i1, i2, i3); else G.q(i0, i3, i2, i1);
+    }
+  }
+}
+// angular ranges round the full circle with gaps [centre, half-width at radius r] cut out
+function nmsRuns(gaps, r, n = 128) {
+  const cut = gaps.map(([c, hw]) => [c, hw / r]), out = [];
+  const inGap = (t) => cut.some(([c, w]) => Math.abs(Math.atan2(Math.sin(t - c), Math.cos(t - c))) < w);
+  let t0 = null; const N = n * 4;
+  for (let i = 0; i <= N; i++) {
+    const t = -Math.PI + 2 * Math.PI * i / N, g = i === N || inGap(t);
+    if (!g && t0 === null) t0 = t;
+    if ((g || i === N) && t0 !== null) { out.push([t0, t, Math.max(1, Math.round((t - t0) / (2 * Math.PI) * n))]); t0 = null; }
+  }
+  // join the run that crosses -pi/pi
+  if (out.length > 1 && out[0][0] <= -Math.PI + 1e-6 && out[out.length - 1][1] >= Math.PI - 1e-3) { const L = out.pop(); out[0] = [L[0] - 2 * Math.PI, out[0][1], L[2] + out[0][2]]; }
+  return out;
+}
+function nmsScreenTex() {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 360; const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, 360); g.addColorStop(0, '#0b1d4a'); g.addColorStop(1, '#06102a'); c.fillStyle = g; c.fillRect(0, 0, 1024, 360);
+  c.fillStyle = '#f5a623'; c.fillRect(0, 0, 1024, 14); c.fillRect(0, 346, 1024, 14);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
+  c.font = '800 92px "Barlow Condensed", Arial, sans-serif'; c.fillText('NARENDRA MODI STADIUM', 512, 120, 960);
+  c.font = '700 70px "Noto Sans Gujarati", "Barlow Condensed", Arial, sans-serif'; c.fillStyle = '#ffd36b'; c.fillText('અમદાવાદ', 512, 232, 900);
+  c.font = '600 40px "Barlow Condensed", Arial, sans-serif'; c.fillStyle = '#9fc4ff'; c.fillText('MOTERA  ·  AHMEDABAD', 512, 306, 900);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function nmsNameTex() {
+  const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 256; const c = cv.getContext('2d');
+  c.clearRect(0, 0, 2048, 256); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
+  c.font = '800 150px "Barlow Condensed", Arial, sans-serif'; c.fillText('NARENDRA MODI STADIUM', 1024, 132, 2000);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function nmsBox(G, cx, cz, ux, uz, ha, hc, y0, y1, col, kind) {   // cbox with the stadium's per-vertex kind
+  const vx = -uz, vz = ux, P = (sa, sc, y) => [cx + ux * ha * sa + vx * hc * sc, y, cz + uz * ha * sa + vz * hc * sc], e = [kind, 0, 0, 0];
+  lq(G, P(-1, -1, y0), P(1, -1, y0), P(1, -1, y1), P(-1, -1, y1), [-vx, 0, -vz], e, col); lq(G, P(1, 1, y0), P(-1, 1, y0), P(-1, 1, y1), P(1, 1, y1), [vx, 0, vz], e, col);
+  lq(G, P(1, -1, y0), P(1, 1, y0), P(1, 1, y1), P(1, -1, y1), [ux, 0, uz], e, col); lq(G, P(-1, 1, y0), P(-1, -1, y0), P(-1, -1, y1), P(-1, 1, y1), [-ux, 0, -uz], e, col);
+  lq(G, P(-1, -1, y1), P(1, -1, y1), P(1, 1, y1), P(-1, 1, y1), [0, 1, 0], e, col); lq(G, P(-1, -1, y0), P(1, -1, y0), P(1, 1, y0), P(-1, 1, y0), [0, -1, 0], e, col);
+}
+function buildStadium() {
+  const S = NMS; if (S.built) return; S.built = true;
+  const { C, R, Y, P, STAIRS, SW, TUN, TW } = S, G = new Geo(true), n = 160;
+  const white = C255(236, 236, 232), whiteD = C255(212, 212, 208), grey = C255(150, 152, 154), pave = C255(196, 192, 184), dark = C255(40, 44, 48);
+  const gapsPod = STAIRS.map((t) => [t, SW]), WT = (TW + 0.4) / R.front, gapsTun = (r) => [[TUN, WT * r]];   // the tunnel is a fan of fixed angle
+  // ---- the field, out to the front of the stands
+  nmsSweep(G, [[0.01, 0.03], [R.front, 0.03]], -Math.PI, Math.PI, n, white, 5);
+  // ---- boundary boards (LED advertising) round the field, open at the tunnel
+  for (const [t0, t1, m] of nmsRuns(gapsTun(R.board), R.board, n)) { nmsSweep(G, [[R.board, 0], [R.board, 0.95]], t0, t1, m, white, 8); nmsSweep(G, [[R.board, 0.95], [R.board + 0.6, 0.95]], t0, t1, m, grey, 0); }
+  // ---- the lower tier: front wall, then 20 stepped rows of seats up to the hospitality ribbon
+  const lo = [[R.front, 0], [R.front, Y.lo0]];
+  for (let k = 0; k < 20; k++) { const r0 = R.front + (R.lo1 - R.front) * k / 20, r1 = R.front + (R.lo1 - R.front) * (k + 1) / 20, y = Y.lo0 + (Y.lo1 - Y.lo0) * (k + 1) / 20; lo.push([r0, y], [r1, y]); }
+  for (const [t0, t1, m] of nmsRuns(gapsTun(R.front), R.front, n)) {
+    nmsSweep(G, lo.slice(0, 2), t0, t1, m, white, 0);
+    nmsSweep(G, lo.slice(1), t0, t1, m, white, 1);
+  }
+  // over the tunnel mouth the rows start higher, above a portal 4.6 m high
+  { const w = WT, t0 = TUN - w, t1 = TUN + w, k0 = 6;
+    const rows = lo.slice(2 + k0 * 2), r0 = rows[0][0];
+    nmsSweep(G, [[R.front, Y.tun], [R.front, rows[0][1]], ...rows], t0, t1, 4, white, 1);
+    nmsSweep(G, [[R.front, Y.tun], [R.pod, Y.tun]], t0, t1, 4, dark, 9);                        // the tunnel's ceiling, out under the podium
+    for (const sg of [-1, 1]) {                                                                     // its side walls, through the stand to the facade
+      const t = TUN + sg * w, a = P(R.front, t, 0), b = P(R.fac, t, 0), d = [Math.cos(t + sg * Math.PI / 2), 0, Math.sin(t + sg * Math.PI / 2)];
+      lq(G, a, b, [b[0], Y.tun, b[2]], [a[0], Y.tun, a[2]], d.map((v) => -v), [9, 0, 0, 0], dark);
+      S.col.push([a[0], a[2], b[0], b[2], 0, Y.tun]);
+    }
+  }
+  // ---- the hospitality ribbon: glass boxes between the tiers, a white fascia over them
+  nmsSweep(G, [[R.lo1, Y.lo1], [R.lo1 + 0.6, Y.lo1], [R.lo1 + 0.6, Y.lo1 + 0.4]], -Math.PI, Math.PI, n, white, 0);
+  nmsSweep(G, [[R.lo1 + 0.6, Y.lo1 + 0.4], [R.lo1 + 0.6, Y.hb1 - 0.6]], -Math.PI, Math.PI, n, white, 3);
+  nmsSweep(G, [[R.upF, Y.hb1 - 0.6], [R.upF, Y.up0], [R.upF + 0.5, Y.up0 + 0.9], [R.upF + 0.5, Y.up0 + 1.0]], -Math.PI, Math.PI, n, white, 0);
+  nmsSweep(G, [[R.upF, Y.hb1 - 0.6], [R.lo1 + 0.6, Y.hb1 - 0.6]], -Math.PI, Math.PI, n, whiteD, 0);   // the upper tier's soffit over the boxes
+  // ---- the upper tier: 18 steeper rows to the back of the bowl
+  const up = [[R.upF + 0.5, Y.up0 + 1.0]];
+  for (let k = 0; k < 18; k++) { const r0 = R.upF + 0.5 + (R.up1 - R.upF - 0.5) * k / 18, r1 = R.upF + 0.5 + (R.up1 - R.upF - 0.5) * (k + 1) / 18, y = Y.up0 + 1.0 + (Y.up1 - Y.up0 - 1.0) * (k + 1) / 18; up.push([r0, y], [r1, y]); }
+  nmsSweep(G, up, -Math.PI, Math.PI, n, white, 2);
+  nmsSweep(G, [[R.up1, Y.up1], [R.up1, Y.tr0], [R.fac, Y.tr0]], -Math.PI, Math.PI, n, whiteD, 0);
+  // ---- the facade: dark glazing under the podium, louvres above it to the truss
+  for (const [t0, t1, m] of nmsRuns(gapsTun(R.fac), R.fac, n)) nmsSweep(G, [[R.fac, 0], [R.fac, Y.podB]], t0, t1, m, dark, 9, true);
+  nmsSweep(G, [[R.fac, Y.tun], [R.fac, Y.podB]], TUN - WT, TUN + WT, 4, dark, 9, true);   // over the tunnel mouth
+  nmsSweep(G, [[R.fac, Y.pod], [R.fac, Y.tr0]], -Math.PI, Math.PI, n, white, 4, true);
+  // ---- the podium: deck, edge and balustrade (open at the stair heads), its underside, columns under it
+  nmsSweep(G, [[R.fac, Y.pod], [R.pod, Y.pod]], -Math.PI, Math.PI, n, pave, 10);
+  nmsSweep(G, [[R.fac, Y.podB], [R.pod, Y.podB]], -Math.PI, Math.PI, n, dark, 9, true);
+  nmsSweep(G, [[R.pod, Y.podB], [R.pod, Y.pod]], -Math.PI, Math.PI, n, white, 0, true);
+  for (const [t0, t1, m] of nmsRuns(gapsPod, R.pod, n)) {
+    nmsSweep(G, [[R.pod - 0.15, Y.pod], [R.pod - 0.15, Y.pod + 1.05], [R.pod + 0.05, Y.pod + 1.05], [R.pod + 0.05, Y.pod]], t0, t1, m, white, 0, true);
+    for (let i = 0; i < m; i++) { const a = P(R.pod - 0.1, t0 + (t1 - t0) * i / m), b = P(R.pod - 0.1, t0 + (t1 - t0) * (i + 1) / m); S.col.push([a[0], a[2], b[0], b[2], Y.pod, Y.pod + 1.1]); }
+  }
+  for (let k = 0; k < 72; k++) {
+    const t = (k + 0.5) / 72 * Math.PI * 2;
+    if (Math.abs(Math.atan2(Math.sin(t - TUN), Math.cos(t - TUN))) < WT + 0.03) continue;   // none in the tunnel's way
+    for (const r of [R.fac + 7, R.pod - 1.2]) { const p = P(r, t); lathe(G, p[0], p[2], [[0.55, 0], [0.55, Y.podB]], 10, whiteD, 0); PROP_COL.circ.push([p[0], p[2], 0.6, Y.podB]); }
+  }
+  // the apron round it all
+  nmsSweep(G, [[R.fac, 0.02], [R.apron, 0.02]], -Math.PI, Math.PI, n, pave, 10);
+  // ---- the grand stairs up to the podium, with cheek walls
+  for (const t of STAIRS) {
+    const u = [Math.cos(t), 0, Math.sin(t)], v = [-Math.sin(t), 0, Math.cos(t)], N = 40, run = R.stair - R.pod;
+    const Q = (r, s, y) => [C[0] + u[0] * r + v[0] * s, y, C[1] + u[2] * r + v[2] * s];
+    for (let k = 0; k < N; k++) {
+      const r0 = R.pod + run * k / N, r1 = R.pod + run * (k + 1) / N, y = Y.pod * (1 - k / N), y1 = Y.pod * (1 - (k + 1) / N);
+      lq(G, Q(r0, -SW, y), Q(r1, -SW, y), Q(r1, SW, y), Q(r0, SW, y), [0, 1, 0], [10, 0, 0, 0], pave);
+      lq(G, Q(r1, -SW, y1), Q(r1, SW, y1), Q(r1, SW, y), Q(r1, -SW, y), u, [0, 0, 0, 0], whiteD);
+    }
+    for (const sg of [-1, 1]) {
+      const s0 = sg * SW, s1 = sg * (SW + 0.5), A = Q(R.pod, s0, 0), B = Q(R.stair, s0, 0);
+      for (const s of [s0, s1]) lq(G, Q(R.pod, s, 0), Q(R.stair, s, 0), Q(R.stair, s, 1.0), Q(R.pod, s, Y.pod + 1.0), v.map((x) => x * sg), [0, 0, 0, 0], white);
+      lq(G, Q(R.pod, s0, Y.pod + 1.0), Q(R.stair, s0, 1.0), Q(R.stair, s1, 1.0), Q(R.pod, s1, Y.pod + 1.0), [0, 1, 0], [0, 0, 0, 0], white);
+      S.col.push([A[0], A[2], B[0], B[2], 0, Y.pod + 1.0]);
+    }
+    const a = Q(R.stair, 0, 0), b = Q(R.pod, 0, 0);
+    S.ramps.push([a[0], a[2], b[0], b[2], 0, Y.pod, SW - 0.6]);
+  }
+  // podium deck pieces for walking (a ring of strips)
+  for (let k = 0; k < 96; k++) { const a = P((R.fac + R.pod) / 2, k / 96 * Math.PI * 2), b = P((R.fac + R.pod) / 2, (k + 1) / 96 * Math.PI * 2); S.decks.push([a[0], a[2], b[0], b[2], Y.pod, (R.pod - R.fac) / 2]); }
+  // the facade as a wall from outside (open at the tunnel) and the front of the stands from the field
+  for (const [rr, y1] of [[R.fac, Y.tr0], [R.front, Y.lo0 + 0.2], [R.board, 0.95]]) for (const [t0, t1, m] of nmsRuns(gapsTun(rr), rr, 96)) {
+    for (let i = 0; i < m; i++) { const a = P(rr, t0 + (t1 - t0) * i / m), b = P(rr, t0 + (t1 - t0) * (i + 1) / m); S.col.push([a[0], a[2], b[0], b[2], 0, y1]); }
+  }
+  // ---- Y columns: 40 round the outside, a trunk from the ground through the podium, two arms up under the truss
+  for (let k = 0; k < 40; k++) {
+    const t = (k + 0.5) / 40 * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(t - TUN), Math.cos(t - TUN))) < WT + 0.03) continue;
+    const base = P(R.ringO + 5, t, 0), fork = P(R.ringO + 4.2, t, 26);
+    beam(G, base, fork, 2.5, 1.4, white, 0, [-Math.sin(t), 0, Math.cos(t)]);
+    for (const sg of [-1, 1]) beam(G, fork, P(R.ringO + 0.5, t + sg * 0.062, Y.tr0 + 0.3), 1.3, 1.1, white, 0, [-Math.sin(t), 0, Math.cos(t)]);
+    PROP_COL.circ.push([base[0], base[2], 1.4, Y.pod + 1]);
+  }
+  // ---- the roof: a perimeter truss (four chords, diagonals on both faces), cantilever ribs, the membrane, the LED ring
+  const NT = 120;
+  for (let k = 0; k < NT; k++) {
+    const t0 = k / NT * Math.PI * 2, t1 = (k + 1) / NT * Math.PI * 2;
+    for (const [r, y] of [[R.ringI, Y.tr0], [R.ringO, Y.tr0], [R.ringI, Y.tr1], [R.ringO, Y.tr1]]) beam(G, P(r, t0, y), P(r, t1, y), 0.7, 0.7, white, 0);
+    for (const r of [R.ringI, R.ringO]) { beam(G, P(r, t0, Y.tr0), P(r, t0, Y.tr1), 0.45, 0.45, white, 0); beam(G, P(r, t0, Y.tr0), P(r, t1, Y.tr1), 0.4, 0.4, whiteD, 0); }
+    beam(G, P(R.ringI, t0, Y.tr1), P(R.ringO, t0, Y.tr1), 0.4, 0.4, whiteD, 0);
+  }
+  for (let k = 0; k < 96; k++) {
+    const t = k / 96 * Math.PI * 2;
+    beam(G, P(R.ringO, t, Y.tr1), P(R.roofI, t, Y.mI - 0.25), 0.55, 0.7, white, 0);                 // top chord
+    beam(G, P(R.ringI, t, Y.tr0), P(R.roofI + 1.5, t, Y.mI - 1.6), 0.5, 0.6, white, 0);            // bottom chord
+    for (const f of [0.25, 0.5, 0.75]) {
+      const rt = R.ringO + (R.roofI - R.ringO) * f, yt = Y.tr1 + (Y.mI - 0.25 - Y.tr1) * f, rb = R.ringI + (R.roofI + 1.5 - R.ringI) * f, yb = Y.tr0 + (Y.mI - 1.6 - Y.tr0) * f;
+      beam(G, P(rb, t, yb), P(rt, t, yt), 0.3, 0.3, whiteD, 0);
+    }
+  }
+  nmsSweep(G, [[R.roofI, Y.mI], [R.roofO, Y.mO]], -Math.PI, Math.PI, n, white, 6);
+  nmsSweep(G, [[R.roofI, Y.mI], [R.roofI, Y.mI - 1.8]], -Math.PI, Math.PI, n, white, 0);                // the inner edge fascia
+  for (let k = 0; k < 240; k++) {                                                                       // floodlight heads under the edge
+    const t = k / 240 * Math.PI * 2, p = P(R.roofI + 0.6, t, Y.mI - 2.25), u = [Math.cos(t), 0, Math.sin(t)];
+    nmsBox(G, p[0], p[2], -u[2], u[0], 0.45, 0.35, Y.mI - 2.5, Y.mI - 1.8, grey, 0);
+    lq(G, P(R.roofI + 0.2, t - 0.0035, Y.mI - 2.45), P(R.roofI + 0.2, t + 0.0035, Y.mI - 2.45), P(R.roofI + 0.2, t + 0.0035, Y.mI - 1.9), P(R.roofI + 0.2, t - 0.0035, Y.mI - 1.9), u.map((x) => -x), [7, 0, 0, 0], white);
+  }
+  // ---- sightscreens at both ends of the pitch (north and south), in the front of the lower tier
+  for (const t of [Math.PI / 2, -Math.PI / 2]) nmsSweep(G, [[R.front + 1.0, Y.lo0], [R.front + 1.0, Y.lo0 + 8.5]], t - 0.16, t + 0.16, 12, C255(246, 246, 244), 0);
+  const mesh = G.mesh(NMS_MAT); mesh.castShadow = true; mesh.receiveShadow = true;
+  // ---- the two big screens, hung from the truss on opposite sides; the name over the tunnel stairs
+  const grp = new THREE.Group(); grp.add(mesh);
+  const stex = nmsScreenTex(), smat = new THREE.MeshLambertMaterial({ map: stex, emissive: '#ffffff', emissiveMap: stex, emissiveIntensity: 0.9 });
+  for (const t of [-Math.PI / 4, Math.PI * 3 / 4]) {
+    const p = P(R.ringI - 2.6, t, 44.0), back = new THREE.Mesh(new THREE.BoxGeometry(30, 10.5, 1.2), new THREE.MeshLambertMaterial({ color: '#c9ccd0' }));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(29, 10.1), smat); scr.position.z = 0.62; back.add(scr);
+    back.position.set(p[0], p[1], p[2]); back.lookAt(C[0], p[1], C[1]); back.castShadow = true; grp.add(back);
+  }
+  { // the name in white on a blue board standing on the podium's balustrade over the tunnel, facing the way you arrive
+    const ntex = nmsNameTex(), nmat = new THREE.MeshLambertMaterial({ map: ntex, transparent: true, emissive: '#ffffff', emissiveMap: ntex, emissiveIntensity: 0.25 });
+    const p = P(R.pod + 0.3, TUN, 0), pl = new THREE.Mesh(new THREE.BoxGeometry(38, 3.2, 0.5), new THREE.MeshLambertMaterial({ color: '#173a7a' }));
+    pl.position.set(p[0], Y.pod + 1.05 + 1.6, p[2]); pl.lookAt(p[0] + Math.cos(TUN) * 10, pl.position.y, p[2] + Math.sin(TUN) * 10); pl.castShadow = true;
+    for (const sg of [1, -1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(36, 3.2), nmat); t.position.z = sg * 0.27; if (sg < 0) t.rotation.y = Math.PI; t.renderOrder = 10; pl.add(t); }
+    grp.add(pl); }
+  group.ground.add(grp); S.meshes = grp; WCOL.stale = true; dirty = true;
+}
+
+// ---------------------------------------------------------------- Adalaj Stepwell (Rudabai ni Vav, 1499)
+// Five storeys deep, 75.3 m long on a north-south axis, at the north edge of the city data: placed on its survey
+// outline (a low T, the wide end south), its north end at z -14710. From the south, three flights (south, east, west)
+// go down to a square landing under an octagonal opening to the sky, sixteen pillars (eight round the octagon), a small
+// room with an oriel window in each corner. From it a stepped corridor runs north, down through two more landings
+// (kutas) between stacked pillared galleries, cross-beams spanning it at every storey, to a fourth, larger landing round
+// an octagonal shaft five storeys high with balconies, a square pool at its foot; a passage north of it reaches the
+// round well at the northern end. Sandstone, carved: pillars with pot-and-foliage capitals, friezes of small elephants,
+// niches with figures and the kalpavriksha. Under ground it is drawn after the land's depth lid, through a hole of its
+// own, and you can walk all the way down.
+const LID_HOLES = [];   // extra holes in the riverfront's depth lid (lists of [x, z]) for things sunk below the ground
+const ADJ = (() => {
+  const O = [527.0, -14634.7];
+  const F = (a, b, y = 0) => [O[0] + b, y, O[1] - a]; F.ux = 0; F.uz = -1; F.vx = 1; F.vz = 0;   // a: north from the top of the south stair; b: east
+  const L = (x, z) => [O[1] - z, x - O[0]];
+  const Y = { l1: -4.4, l2: -7.7, l3: -11.0, l4: -14.3, pool: -17.6, water: -17.0, well: -16.2, roof: -0.55, par: 0.85 };
+  const A = { s0: 0.8, s1: 8.3, l0: 8.3, l1: 20.3, lc: 14.3, f1: 26.0, k2: 30.5, f2: 36.2, k3: 40.7, f3: 46.4, sh0: 50.9, shc: 56.4, sh1: 61.9, wc: 72.6, end: 75.3 };
+  const B = { st: 1.7, land: 6.1, cor: 2.4, tr: 5.5, ew: 13.6, ewIn: 6.4 };
+  const HOLE = [[A.s0, -B.st], [A.s0, B.st], [A.l0, B.st], [A.l0, B.land], [12.6, B.land], [12.6, B.ew], [16.0, B.ew], [16.0, B.land], [A.l1, B.land], [A.l1, B.tr],
+    [A.end + 0.1, B.tr], [A.end + 0.1, -B.tr], [A.l1, -B.tr], [A.l1, -B.land], [16.0, -B.land], [16.0, -B.ew], [12.6, -B.ew], [12.6, -B.land], [A.l0, -B.land], [A.l0, -B.st]];
+  const inPoly = (P, a, b) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ai, bi] = P[i], [aj, bj] = P[j]; if ((bi > b) !== (bj > b) && a < (aj - ai) * (b - bi) / (bj - bi) + ai) c = !c; } return c; };
+  const sunk = (x, z) => { const a = O[1] - z, b = x - O[0]; return a > 0.5 && a < 75.6 && b > -13.8 && b < 13.8 && inPoly(HOLE, a, b); };
+  const oct = (ca, cb, ap) => { const R = ap / Math.cos(Math.PI / 8), out = []; for (let k = 0; k < 8; k++) { const f = Math.PI / 8 + k * Math.PI / 4; out.push([ca + R * Math.cos(f), cb + R * Math.sin(f)]); } return out; };
+  const rect = (a0, a1, b0, b1) => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
+  const circle = (ca, cb, r, n) => Array.from({ length: n }, (_, k) => [ca + r * Math.cos(k / n * Math.PI * 2), cb + r * Math.sin(k / n * Math.PI * 2)]);
+  // openings in the ground-level stone: the three stair cuts (no parapet at their top ends), the landing's octagon, the
+  // corridor open over its flights, small openings in the landings' roofs, the shaft's octagon, the well
+  const OPEN = [
+    { P: rect(A.s0, A.s1, -B.st, B.st), par: [[A.s0, -B.st, A.s1, -B.st], [A.s0, B.st, A.s1, B.st], [A.s1, -B.st, A.s1, B.st]], stair: true },
+    { P: rect(12.6, 16.0, B.ewIn, B.ew), par: [[12.6, B.ewIn, 12.6, B.ew], [16.0, B.ewIn, 16.0, B.ew], [12.6, B.ewIn, 16.0, B.ewIn]], stair: true },
+    { P: rect(12.6, 16.0, -B.ew, -B.ewIn), par: [[12.6, -B.ew, 12.6, -B.ewIn], [16.0, -B.ew, 16.0, -B.ewIn], [12.6, -B.ewIn, 16.0, -B.ewIn]], stair: true },
+    { P: oct(A.lc, 0, 3.6) },
+    { P: rect(20.7, A.f1, -B.cor, B.cor) }, { P: rect(27.0, 29.5, -1.25, 1.25) }, { P: rect(A.k2, A.f2, -B.cor, B.cor) },
+    { P: rect(37.2, 39.7, -1.25, 1.25) }, { P: rect(A.k3, 49.4, -B.cor, B.cor) },
+    { P: oct(A.shc, 0, 4.0) }, { P: circle(A.wc, 0, 2.2, 28), well: true },
+  ];
+  const ground = (a, b) => inPoly(HOLE, a, b) && !OPEN.some((o) => inPoly(o.P, a, b));
+  const inside = (x, z) => { const [a, b] = L(x, z); return a > -14 && a < 84 && Math.abs(b) < 21; };   // the garden round it
+  const M = { O, F, L, Y, A, B, HOLE, OPEN, inPoly, sunk, oct, ground, inside, x: F(38, 0)[0], z: F(38, 0)[2], built: false, col: [], decks: [], ramps: [], meshes: null, ppl: null };
+  CLEAR_AREAS.push({ x: M.x, z: M.z, r: 60, inside });
+  LID_HOLES.push(HOLE.map(([a, b]) => { const p = F(a, b); return [p[0], p[2]]; }));
+  PLACES.push({ name: 'Adalaj Stepwell', test: (x, z) => inside(x, z) });
+  return M;
+})();
+// the stepwell's sandstone: kind (aR.x) 0 coursed ashlar, 1 pillar (aR.y its foot, aR.z its height), 2 frieze, 3 wall
+// with niches, 4 parapet, 5 flagstones, 6 dark window; darker and cooler as it goes down
+const ADJ_MAT = hook(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), {
+  vHead: 'attribute vec4 aR; varying vec4 vR; varying vec3 vWN;', vBody: 'vR = aR; vWN = normal;', fHead: 'varying vec4 vR; varying vec3 vWN;',
+  fColor: `
+  vec3 n = normalize(vWN); float k = vR.x;
+  float wall = 1.0 - step(0.7, abs(n.y));
+  vec2 tg = normalize(vec2(-n.z, n.x) + 1e-5);
+  float u = wall > 0.5 ? dot(vWPos.xz, tg) : vWPos.x;
+  float v = wall > 0.5 ? vWPos.y : vWPos.z;
+  float px = fwidth(u) + fwidth(v); float det = 1.0 - smoothstep(0.03, 0.18, px);
+  float t = clamp((vWPos.y - vR.y) / max(vR.z, 0.01), 0.0, 1.0);
+  float m = 1.0;
+  if (k < 0.5) {
+    float row = floor(v / 0.42); float jx = fract(u / 0.9 + 0.5 * mod(row, 2.0)), jy = fract(v / 0.42);
+    float joint = (1.0 - smoothstep(0.0, 0.035, min(jx, 1.0 - jx) * 0.9)) + (1.0 - smoothstep(0.0, 0.03, min(jy, 1.0 - jy) * 0.42));
+    m *= 1.0 - 0.14 * clamp(joint, 0.0, 1.0) * det;
+    m *= 0.92 + 0.12 * h21(vec2(floor(u / 0.9 + 0.5 * mod(row, 2.0)), row));
+  } else if (k < 1.5) {
+    float fl = fract(u / 0.14); float flute = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.25, min(fl, 1.0 - fl)));
+    if (t < 0.12) m *= 0.8 + 0.25 * step(0.5, fract(t * 25.0));
+    else if (t < 0.7) { m *= flute; float bd = min(abs(t - 0.34), abs(t - 0.52)); if (bd < 0.035) { float d = abs(fract(u / 0.18) - 0.5) + abs(fract((t - 0.3) * 30.0) - 0.5); m *= 0.75 + 0.35 * step(d, 0.4); } }
+    else if (t < 0.88) { float lobe = abs(sin(fract(u / 0.28) * 3.14159)); float tt = (t - 0.7) / 0.18; m *= 0.72 + 0.4 * lobe * sin(tt * 3.14159) + 0.1 * step(0.85, fract(u / 0.07)); }
+    else m *= 0.78 + 0.25 * step(0.5, fract(t * 18.0));
+    m = mix(1.0, m, det);
+  } else if (k < 2.5) {
+    if (t > 0.78) m *= 0.8 + 0.3 * step(0.5, fract(u / 0.09));
+    else if (t > 0.3) { float c = fract(u / 0.55); vec2 p = vec2(c, (t - 0.3) / 0.48);
+      float body = step(length((p - vec2(0.45, 0.48)) / vec2(0.3, 0.32)), 1.0), head = step(length((p - vec2(0.8, 0.55)) / vec2(0.12, 0.2)), 1.0);
+      float legs = step(abs(fract(c * 4.0) - 0.5), 0.18) * step(p.y, 0.25) * step(0.12, c) * step(c, 0.72);
+      float trunk = step(abs(p.x - 0.9), 0.04) * step(p.y, 0.5);
+      m *= mix(0.62, 1.08, max(max(body, head), max(legs, trunk))); }
+    else { float z = abs(fract(u / 0.3) - 0.5) * 2.0; m *= 0.78 + 0.3 * step(abs(t / 0.3 - z), 0.25); }
+    m = mix(1.0, m, det);
+  } else if (k < 3.5) {
+    float cw = 1.45, c = fract(u / cw), id = floor(u / cw), sy = (vWPos.y - vR.y) / 3.3, st = fract(sy);
+    float inN = step(0.18, c) * step(c, 0.82) * step(0.16, st) * step(st, 0.8);
+    float pil = step(c, 0.06) + step(0.94, c);
+    vec2 q = vec2((c - 0.5) / 0.32, (st - 0.45) / 0.3);
+    float fig = step(length(q * vec2(1.6, 1.0)), 0.75) + step(abs(q.x), 0.18) * step(abs(q.y + 0.9), 0.35);
+    float tree = step(0.8, h21(vec2(id, floor(sy)))) * step(abs(q.x) * 0.9 + abs(q.y - 0.1) * 0.6, 0.6);
+    m *= mix(1.0, mix(0.6, 1.0, clamp(fig + tree, 0.0, 1.0)), inN * det);
+    m *= 1.0 + 0.08 * pil * det;
+    m *= 1.0 - 0.15 * step(0.8, st) * step(st, 0.88) * det;
+  } else if (k < 4.5) {
+    if (t > 0.15 && t < 0.8) { float c = fract(u / 0.26); m *= mix(1.0, mix(0.55, 1.0, step(0.3, c) * step(c, 0.7)), det); }
+    else m *= 0.95 + 0.1 * step(0.5, fract(t * 10.0));
+  } else if (k < 5.5) {
+    vec2 f = abs(fract(vWPos.xz / vec2(1.2, 0.8)) - 0.5);
+    m *= 1.0 - 0.15 * max(smoothstep(0.45, 0.5, f.x), smoothstep(0.43, 0.5, f.y)) * det;
+    m *= 0.9 + 0.12 * h21(floor(vWPos.xz / vec2(1.2, 0.8)));
+  } else m *= 0.16;
+  diffuseColor.rgb *= m;
+  diffuseColor.rgb *= 0.85 + 0.2 * fbm(mod(vec2(u * 0.5, v * 0.4), 512.0));
+  float dep = clamp(-vWPos.y / 17.6, 0.0, 1.0);
+  diffuseColor.rgb *= mix(1.0, 0.7, dep);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.94, 0.9), smoothstep(0.75, 1.0, dep));
+  xEm = diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * 0.32 * uNight;`,
+});
+// helpers in the stepwell's frame: walls (normal [na, nb]), flats, boxes; aR = [kind, foot, height, 0]
+function adjWall(G, a0, b0, a1, b1, y0, y1, na, nb, kind, col, foot = y0, h = y1 - y0) {
+  const F = ADJ.F; lq(G, F(a0, b0, y0), F(a1, b1, y0), F(a1, b1, y1), F(a0, b0, y1), [nb, 0, -na], [kind, foot, h, 0], col);
+}
+function adjFlat(G, a0, a1, b0, b1, y, up, kind, col) {
+  const F = ADJ.F; lq(G, F(a0, b0, y), F(a1, b0, y), F(a1, b1, y), F(a0, b1, y), [0, up ? 1 : -1, 0], [kind, y, 1, 0], col);
+}
+function adjBox(G, a0, a1, b0, b1, y0, y1, kind, col, top = true, bot = false) {
+  adjWall(G, a0, b0, a0, b1, y0, y1, -1, 0, kind, col); adjWall(G, a1, b0, a1, b1, y0, y1, 1, 0, kind, col);
+  adjWall(G, a0, b0, a1, b0, y0, y1, 0, -1, kind, col); adjWall(G, a0, b1, a1, b1, y0, y1, 0, 1, kind, col);
+  if (top) adjFlat(G, a0, a1, b0, b1, y1, true, kind === 1 ? 0 : kind, col); if (bot) adjFlat(G, a0, a1, b0, b1, y0, false, 0, col);
+}
+// a pillar from y0 to y1: a square moulded base, the carved shaft, a bracket capital
+function adjPillar(G, a, b, y0, y1, col, w = 0.56) {
+  const h = y1 - y0, wb = w + 0.16; adjBox(G, a - wb / 2, a + wb / 2, b - wb / 2, b + wb / 2, y0, y0 + 0.3, 0, col);
+  const s0 = y0 + 0.3, s1 = y1 - 0.32; adjBox(G, a - w / 2, a + w / 2, b - w / 2, b + w / 2, s0, s1, 1, col, false);
+  adjBox(G, a - 0.42, a + 0.42, b - 0.42, b + 0.42, s1, y1, 2, col, false, true);
+}
+function adjSeg(S, a0, b0, a1, b1, y0, y1) { const F = ADJ.F, A = F(a0, b0), B = F(a1, b1); S.col.push([A[0], A[2], B[0], B[2], y0, y1]); }
+function adjSignTex() {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#1f3f7a'; c.fillRect(0, 0, 1024, 512); c.strokeStyle = '#f2f2ee'; c.lineWidth = 10; c.strokeRect(18, 18, 988, 476);
+  c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 96px "Noto Sans Gujarati", "Barlow Condensed", Arial, sans-serif'; c.fillText('અડાલજની વાવ', 512, 150, 900);
+  c.font = '800 88px "Barlow Condensed", Arial, sans-serif'; c.fillText('ADALAJ STEPWELL', 512, 286, 900);
+  c.font = '600 48px "Barlow Condensed", Arial, sans-serif'; c.fillStyle = '#d7e3ff'; c.fillText('RUDABAI NI VAV  ·  1499', 512, 396, 900);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function buildAdalaj() {
+  const S = ADJ; if (S.built) return; S.built = true;
+  const { F, Y, A, B, OPEN, oct } = S, G = new Geo(true);
+  const stone = C255(206, 172, 120), stoneD = C255(180, 146, 98), flag = C255(196, 170, 128), pave = C255(188, 176, 152), lawn = C255(96, 132, 60);
+  // ---- the stone at ground level: the outline (less the stair cuts) with the other openings as holes, top and underside
+  {
+    const outer = [[A.l0, -B.land], [A.l0, B.land], [12.6, B.land], [12.6, B.ewIn], [16.0, B.ewIn], [16.0, B.land], [A.l1, B.land], [A.l1, B.tr], [A.end + 0.1, B.tr], [A.end + 0.1, -B.tr],
+      [A.l1, -B.tr], [A.l1, -B.land], [16.0, -B.land], [16.0, -B.ewIn], [12.6, -B.ewIn], [12.6, -B.land]];
+    const flat = outer.flat(), holes = [];
+    for (const o of OPEN) { if (o.stair) continue; holes.push(flat.length / 2); flat.push(...o.P.flat()); }
+    const tri = earcut(flat, holes, 2), V = (i, y) => F(flat[i * 2], flat[i * 2 + 1], y);
+    for (let t = 0; t < tri.length; t += 3) {
+      const [i, j, k] = [tri[t], tri[t + 1], tri[t + 2]];
+      lq(G, V(i, 0), V(j, 0), V(k, 0), V(k, 0), [0, 1, 0], [5, 0, 1, 0], flag);
+      lq(G, V(i, Y.roof), V(j, Y.roof), V(k, Y.roof), V(k, Y.roof), [0, -1, 0], [0, Y.roof, 1, 0], stoneD);
+    }
+    // lintels over the stairs' ways in: the slab's edge above the south door and the east and west ones
+    adjWall(G, A.l0, -B.st, A.l0, B.st, Y.roof, 0, -1, 0, 2, stone, Y.roof - 0.6, 1.15);
+    for (const sg of [-1, 1]) adjWall(G, 12.6, sg * B.ewIn, 16.0, sg * B.ewIn, Y.roof, 0, 0, sg, 2, stone, Y.roof - 0.6, 1.15);
+  }
+  // walking on it: strips 0.6 m apart over everything that is stone at ground level
+  for (let b = -B.ew + 0.3; b < B.ew; b += 0.6) {
+    let a0 = null;
+    for (let a = A.s0 + 0.1; a <= A.end + 0.25; a += 0.2) {
+      const g = a <= A.end && S.ground(a, b);
+      if (g && a0 === null) a0 = a;
+      if (!g && a0 !== null) { if (a - 0.2 > a0) { const p = F(a0, b), q = F(a - 0.2, b); S.decks.push([p[0], p[2], q[0], q[2], 0, 0.45]); } a0 = null; }
+    }
+  }
+  // the edges of the openings (the roof slab's thickness) and the parapets round them, except at the stairs' tops
+  for (const o of OPEN) {
+    const P = o.P, n = P.length;
+    if (!o.stair && !o.well) for (let i = 0; i < n; i++) { const [a0, b0] = P[i], [a1, b1] = P[(i + 1) % n], l = Math.hypot(a1 - a0, b1 - b0), na = -(b1 - b0) / l, nb = (a1 - a0) / l; const c = S.inPoly(P, (a0 + a1) / 2 + na * 0.05, (b0 + b1) / 2 + nb * 0.05); adjWall(G, a0, b0, a1, b1, Y.roof, 0, c ? na : -na, c ? nb : -nb, 2, stone, Y.roof - 0.6, 1.15); }
+    if (o.well) continue;   // (the well's own parapet ring is built with it)
+    const edges = o.par || P.map((p, i) => [...p, ...P[(i + 1) % n]]);
+    for (const [a0, b0, a1, b1] of edges) {
+      const l = Math.hypot(a1 - a0, b1 - b0), da = (a1 - a0) / l, db = (b1 - b0) / l;
+      let na = -db, nb = da; if (S.inPoly(o.P, (a0 + a1) / 2 + na * 0.05, (b0 + b1) / 2 + nb * 0.05)) { na = -na; nb = -nb; }   // outward
+      const p0 = [a0, b0], p1 = [a1, b1], q0 = [a0 + na * 0.3, b0 + nb * 0.3], q1 = [a1 + na * 0.3, b1 + nb * 0.3];
+      adjWall(G, p0[0], p0[1], p1[0], p1[1], 0, Y.par, -na, -nb, 4, stone, 0, Y.par); adjWall(G, q0[0], q0[1], q1[0], q1[1], 0, Y.par, na, nb, 4, stone, 0, Y.par);
+      lq(G, F(p0[0], p0[1], Y.par), F(p1[0], p1[1], Y.par), F(q1[0], q1[1], Y.par), F(q0[0], q0[1], Y.par), [0, 1, 0], [0, 0, 1, 0], stoneD);
+      adjSeg(S, a0 + na * 0.15, b0 + nb * 0.15, a1 + na * 0.15, b1 + nb * 0.15, 0, Y.par);
+    }
+  }
+  // ---- the three entrance flights (25 steps of 17.6 cm), cut walls either side
+  const flight = (ax, bx, a0, a1, b0, b1, y0, y1, nSteps, alongA) => {
+    for (let k = 0; k < nSteps; k++) {
+      const f0 = k / nSteps, f1 = (k + 1) / nSteps, y = y0 + (y1 - y0) * f1, yp = y0 + (y1 - y0) * f0;
+      if (alongA) { const c0 = a0 + (a1 - a0) * f0, c1 = a0 + (a1 - a0) * f1; adjFlat(G, Math.min(c0, c1), Math.max(c0, c1), b0, b1, y, true, 5, flag); adjWall(G, c0, b0, c0, b1, y, yp, Math.sign(a1 - a0), 0, 0, stoneD); }
+      else { const c0 = b0 + (b1 - b0) * f0, c1 = b0 + (b1 - b0) * f1; adjFlat(G, a0, a1, Math.min(c0, c1), Math.max(c0, c1), y, true, 5, flag); adjWall(G, a0, c0, a1, c0, y, yp, 0, Math.sign(b1 - b0), 0, stoneD); }
+    }
+  };
+  flight(0, 0, A.s0, A.s1, -B.st, B.st, 0, Y.l1, 25, true);
+  for (const sg of [-1, 1]) {
+    adjWall(G, A.s0, sg * B.st, A.s1, sg * B.st, Y.l1, 0, 0, -sg, 3, stone, Y.l1 + 1.1);
+    flight(0, 0, 12.6, 16.0, sg * B.ew, sg * B.land, 0, Y.l1, 25, false);
+    for (const a of [12.6, 16.0]) adjWall(G, a, sg * B.land, a, sg * B.ew, Y.l1, 0, a < A.lc ? 1 : -1, 0, 3, stone, Y.l1 + 1.1);
+    adjSeg(S, A.s0, sg * B.st, A.s1, sg * B.st, Y.l1, Y.par); for (const a of [12.6, 16.0]) adjSeg(S, a, sg * B.land, a, sg * B.ew, Y.l1, Y.par);
+    { const p = F(A.lc, sg * B.ew), q = F(A.lc, sg * B.land); S.ramps.push([p[0], p[2], q[0], q[2], 0, Y.l1, 1.4]); }
+  }
+  { const p = F(A.s0, 0), q = F(A.s1, 0); S.ramps.push([p[0], p[2], q[0], q[2], 0, Y.l1, 1.4]); }
+  // ---- the landing: floor, walls with niches, sixteen pillars, beams round the octagon, four corner rooms with oriels
+  adjFlat(G, A.l0, A.l1, -B.land, B.land, Y.l1, true, 5, flag);
+  for (let b = -B.land + 0.5; b <= B.land - 0.5 + 1e-6; b += 0.9) { const p = F(A.l0 + 0.3, b), q = F(A.l1 - 0.3, b); S.decks.push([p[0], p[2], q[0], q[2], Y.l1, 0.5]); }
+  const lw = (a0, b0, a1, b1, na, nb) => { adjWall(G, a0, b0, a1, b1, Y.l1, Y.roof, na, nb, 3, stone, Y.l1 + 0.6); adjSeg(S, a0, b0, a1, b1, Y.l1, Y.roof); };
+  for (const sg of [-1, 1]) {
+    lw(A.l0, sg * B.land, 12.6, sg * B.land, 0, -sg); lw(16.0, sg * B.land, A.l1, sg * B.land, 0, -sg);
+    lw(A.l0, sg * B.st, A.l0, sg * B.land, 1, 0); lw(A.l1, sg * B.cor, A.l1, sg * B.land, -1, 0);
+  }
+  const lp = []; for (const [a, b] of oct(A.lc, 0, 3.6)) lp.push([a, b]);
+  for (const sa of [-1, 1]) for (const sb of [-1, 1]) lp.push([A.lc + sa * 5.6, sb * 3.4], [A.lc + sa * 3.4, sb * 5.6]);
+  for (const [a, b] of lp) { adjPillar(G, a, b, Y.l1, Y.roof, stone); const p = F(a, b); PROP_COL.circ.push([p[0], p[2], 0.4, Y.roof]); }
+  { const P8 = oct(A.lc, 0, 3.6); for (let i = 0; i < 8; i++) { const [a0, b0] = P8[i], [a1, b1] = P8[(i + 1) % 8]; beam(G, F(a0, b0, Y.roof - 0.22), F(a1, b1, Y.roof - 0.22), 0.45, 0.45, stone, 0); } }
+  for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+    const a0 = A.lc + sa * 3.9, a1 = A.lc + sa * B.land, b0 = sb * 3.9, b1 = sb * B.land;
+    adjBox(G, Math.min(a0, a1), Math.max(a0, a1), Math.min(b0, b1), Math.max(b0, b1), Y.l1, Y.roof, 0, stone, false);
+    for (const [ca, cb, na, nb] of [[A.lc + sa * 5.0, b0, 0, -sb], [a0, sb * 5.0, -sa, 0]]) {   // an oriel on each inner face, on brackets
+      const ea = nb ? 0.65 : 0, eb = na ? 0.65 : 0, oa = na * 0.45, ob = nb * 0.45;
+      adjBox(G, Math.min(ca - ea, ca - ea + oa), Math.max(ca + ea, ca + ea + oa), Math.min(cb - eb, cb - eb + ob), Math.max(cb + eb, cb + eb + ob), -3.1, -1.65, 0, stone);
+      adjWall(G, ca - ea + oa * 1.02, cb - eb + ob * 1.02, ca + ea + oa * 1.02, cb + eb + ob * 1.02, -2.85, -1.9, na, nb, 6, stone);
+      adjBox(G, Math.min(ca - ea * 1.2, ca - ea * 1.2 + oa * 1.4), Math.max(ca + ea * 1.2, ca + ea * 1.2 + oa * 1.4), Math.min(cb - eb * 1.2, cb - eb * 1.2 + ob * 1.4), Math.max(cb + eb * 1.2, cb + eb * 1.2 + ob * 1.4), -1.65, -1.48, 2, stoneD, true, true);
+      beam(G, F(ca, cb, -3.6), F(ca + oa, cb + ob, -3.1), 0.25, 0.25, stoneD, 0);
+    }
+    const c = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]; for (let i = 0; i < 4; i++) adjSeg(S, c[i][0], c[i][1], c[(i + 1) % 4][0], c[(i + 1) % 4][1], Y.l1, Y.roof);
+  }
+  // ---- the stepped corridor: flights of 19 steps across the trench, three landings, the galleries up each side
+  const yf = (a) => a < A.l1 ? Y.l1 : a < A.f1 ? Y.l1 + (Y.l2 - Y.l1) * (a - A.l1) / (A.f1 - A.l1) : a < A.k2 ? Y.l2 : a < A.f2 ? Y.l2 + (Y.l3 - Y.l2) * (a - A.k2) / (A.f2 - A.k2)
+    : a < A.k3 ? Y.l3 : a < A.f3 ? Y.l3 + (Y.l4 - Y.l3) * (a - A.k3) / (A.f3 - A.k3) : Y.l4;
+  const flights = [[A.l1, A.f1, Y.l1, Y.l2], [A.k2, A.f2, Y.l2, Y.l3], [A.k3, A.f3, Y.l3, Y.l4]], lands = [[A.f1, A.k2, Y.l2], [A.f2, A.k3, Y.l3], [A.f3, A.sh0, Y.l4]];
+  for (const [a0, a1, y0, y1] of flights) { flight(0, 0, a0, a1, -B.tr, B.tr, y0, y1, 19, true); const p = F(a0, 0), q = F(a1, 0); S.ramps.push([p[0], p[2], q[0], q[2], y0, y1, B.tr - 0.4]); }
+  for (const [a0, a1, y] of lands) { adjFlat(G, a0, a1, -B.tr, B.tr, y, true, 5, flag); for (let b = -B.tr + 0.5; b <= B.tr - 0.5 + 1e-6; b += 0.9) { const p = F(a0, b), q = F(a1, b); S.decks.push([p[0], p[2], q[0], q[2], y, 0.5]); } }
+  for (const sg of [-1, 1]) {   // the trench's side walls, floor to roof, the niches in them
+    const N = 60; for (let k = 0; k < N; k++) { const a0 = A.l1 + (A.sh0 - A.l1) * k / N, a1 = A.l1 + (A.sh0 - A.l1) * (k + 1) / N, y0 = Math.min(yf(a0), yf(a1)); adjWall(G, a0, sg * B.tr, a1, sg * B.tr, y0, Y.roof, 0, -sg, 3, stone, Y.l4); }
+    adjSeg(S, A.l1, sg * B.tr, A.sh0, sg * B.tr, Y.l4, Y.roof);
+    adjWall(G, A.sh0, sg * 2.278, A.sh0, sg * B.tr, Y.l4, Y.roof, -1, 0, 3, stone, Y.l4); adjSeg(S, A.sh0, sg * 2.278, A.sh0, sg * B.tr, Y.l4, Y.roof);
+    for (const [lv, aStart] of [[Y.l1, 20.82], [Y.l2, 31.0], [Y.l3, 41.2]]) {   // gallery floors, each with a frieze on its front edge
+      adjBox(G, aStart, A.sh0, Math.min(sg * B.cor, sg * B.tr), Math.max(sg * B.cor, sg * B.tr), lv - 0.35, lv, 5, flag, true, true);
+      adjWall(G, aStart, sg * B.cor, A.sh0, sg * B.cor, lv - 0.75, lv, 0, -sg, 2, stone, lv - 0.75, 0.75);
+      adjWall(G, aStart, sg * B.cor, aStart, sg * B.tr, lv - 0.35, lv, -1, 0, 0, stoneD);
+    }
+    adjWall(G, A.l1, sg * B.cor, A.sh0, sg * B.cor, Y.roof - 0.6, Y.roof, 0, -sg, 2, stone, Y.roof - 0.6, 0.6);   // the top frieze, under the parapet
+    // the galleries' front pillars, storey by storey (and at every landing's ends)
+    const pa = []; for (let a = 21.5; a < A.sh0 - 0.4; a += 2.85) pa.push(a);
+    for (const a of [A.f1, A.k2, A.f2, A.k3, A.f3]) { for (let i = pa.length - 1; i >= 0; i--) if (Math.abs(pa[i] - a) < 0.9) pa.splice(i, 1); pa.push(a); }
+    for (const a of pa) {
+      const b = sg * 2.6, f = yf(a), lv = [Y.l1, Y.l2, Y.l3].filter((y) => y > f + 1.2).sort((x, y) => x - y);
+      let y = f; for (const l of lv) { adjPillar(G, a, b, y, l - 0.75, stone); y = l; } adjPillar(G, a, b, y, Y.roof - 0.6, stone);
+      const p = F(a, b); PROP_COL.circ.push([p[0], p[2], 0.4, Y.roof]);
+    }
+  }
+  // cross-beams over the corridor at every storey, at each landing's ends (the kutas)
+  for (const a of [A.f1, A.k2, A.f2, A.k3, A.f3, A.sh0]) {
+    const f = yf(a + 0.01); for (const l of [Y.l1, Y.l2, Y.l3, Y.roof]) if (l > f + 2.0) adjBox(G, a - 0.25, a + 0.25, -B.cor, B.cor, l - 0.75, l - 0.15, 2, stone, true, true);
+  }
+  // ---- the octagonal shaft: walls, the landing round the well at -14.3, balconies above it, the pool below
+  const Oi = oct(A.shc, 0, 4.0), Oo = oct(A.shc, 0, B.tr), cA = A.shc;
+  for (let j = 0; j < 8; j++) {
+    const [ia0, ib0] = Oi[j], [ia1, ib1] = Oi[(j + 1) % 8], [oa0, ob0] = Oo[j], [oa1, ob1] = Oo[(j + 1) % 8], fc = (j + 1) * Math.PI / 4, na = -Math.cos(fc), nb = -Math.sin(fc);
+    const south = j === 3, north = j === 7;
+    // outer wall (facing in), open on the south (the corridor comes in), the passage out at the foot of the north
+    if (!south) {
+      if (north) { adjWall(G, oa0, ob0, oa0, -1.3, Y.l4, Y.roof, na, nb, 3, stone, Y.l4); adjWall(G, oa1, 1.3, oa1, ob1, Y.l4, Y.roof, na, nb, 3, stone, Y.l4); adjWall(G, oa0, -1.3, oa0, 1.3, -11.6, Y.roof, na, nb, 3, stone, Y.l4); }
+      else adjWall(G, oa0, ob0, oa1, ob1, Y.l4, Y.roof, na, nb, 3, stone, Y.l4);
+      if (north) { adjSeg(S, oa0, ob0, oa0, -1.3, Y.l4, Y.roof); adjSeg(S, oa1, 1.3, oa1, ob1, Y.l4, Y.roof); } else adjSeg(S, oa0, ob0, oa1, ob1, Y.l4, Y.roof);
+    }
+    // the pit's walls down to the pool, a parapet round its edge on the landing
+    adjWall(G, ia0, ib0, ia1, ib1, Y.pool, Y.l4, -na, -nb, 0, stoneD);
+    adjWall(G, ia0, ib0, ia1, ib1, Y.l4, Y.l4 + 0.8, na, nb, 4, stone, Y.l4, 0.8); adjSeg(S, ia0, ib0, ia1, ib1, Y.l4, Y.l4 + 0.9);
+    // the landing's floor ring, and balconies above (none across the south, where the corridor opens into the shaft)
+    const tz = (y, k5) => { lq(G, F(ia0, ib0, y), F(ia1, ib1, y), F(oa1, ob1, y), F(oa0, ob0, y), [0, 1, 0], [k5, y, 1, 0], flag); };
+    tz(Y.l4, 5); { const m0 = [(ia0 + oa0) / 2, (ib0 + ob0) / 2], m1 = [(ia1 + oa1) / 2, (ib1 + ob1) / 2], p = F(...m0), q = F(...m1); S.decks.push([p[0], p[2], q[0], q[2], Y.l4, 0.8]); }
+    if (!south) for (const lv of [Y.l3, Y.l2, Y.l1]) {
+      tz(lv, 5); lq(G, F(ia0, ib0, lv - 0.35), F(ia1, ib1, lv - 0.35), F(oa1, ob1, lv - 0.35), F(oa0, ob0, lv - 0.35), [0, -1, 0], [0, lv, 1, 0], stoneD);
+      adjWall(G, ia0, ib0, ia1, ib1, lv - 0.75, lv, -na, -nb, 2, stone, lv - 0.75, 0.75);
+      adjWall(G, ia0, ib0, ia1, ib1, lv, lv + 0.8, -na, -nb, 4, stone, lv, 0.8);
+      { const ma = (ia0 + ia1) / 2, mb = (ib0 + ib1) / 2; beam(G, F(ma - na * 1.45, mb - nb * 1.45, lv - 1.6), F(ma, mb, lv - 0.45), 0.3, 0.3, stoneD, 0); }   // a bracket under its edge
+    }
+  }
+  for (const [a, b] of Oi) {   // pillars at the octagon's corners, storey by storey
+    { const p = F(a, b); PROP_COL.circ.push([p[0], p[2], 0.35, Y.roof]); }
+    let y = Y.l4; for (const l of [Y.l3, Y.l2, Y.l1]) { adjPillar(G, a, b, y + (y === Y.l4 ? 0.8 : 0.8), l - 0.75, stone, 0.5); y = l; }
+    adjPillar(G, a, b, y + 0.8, Y.roof - 0.6, stone, 0.5);
+  }
+  adjFlat(G, cA - 4.0, cA + 4.0, -4.0, 4.0, Y.pool, true, 0, stoneD);
+  // the passage north to the well, and the well: a round shaft from below the water to a parapet, with a pulley frame
+  adjFlat(G, A.sh1, 70.4, -1.3, 1.3, Y.l4, true, 5, flag); adjFlat(G, A.sh1, 70.4, -1.3, 1.3, -11.6, false, 0, stoneD);
+  for (const sg of [-1, 1]) { adjWall(G, A.sh1, sg * 1.3, 70.4, sg * 1.3, Y.l4, -11.6, 0, -sg, 3, stone, Y.l4); adjSeg(S, A.sh1, sg * 1.3, 70.4, sg * 1.3, Y.l4, -11.6); }
+  { const p = F(A.sh1 - 0.5, 0), q = F(70.2, 0); S.decks.push([p[0], p[2], q[0], q[2], Y.l4, 1.1]); adjSeg(S, 70.3, -1.3, 70.3, 1.3, Y.l4, Y.l4 + 1.0); beam(G, F(70.25, -1.3, Y.l4 + 0.95), F(70.25, 1.3, Y.l4 + 0.95), 0.12, 0.12, stoneD, 0); }
+  {
+    const N = 28, r = 2.2, wc = A.wc;
+    for (let k = 0; k < N; k++) {
+      const t0 = k / N * Math.PI * 2, t1 = (k + 1) / N * Math.PI * 2, a0 = wc + r * Math.cos(t0), b0 = r * Math.sin(t0), a1 = wc + r * Math.cos(t1), b1 = r * Math.sin(t1), tm = (t0 + t1) / 2;
+      const inPass = Math.cos(tm) < -0.8 && Math.abs(r * Math.sin(tm)) < 1.3;
+      if (inPass) { adjWall(G, a0, b0, a1, b1, -18.4, Y.l4, -Math.cos(tm), -Math.sin(tm), 0, stoneD); adjWall(G, a0, b0, a1, b1, -11.6, 0, -Math.cos(tm), -Math.sin(tm), 0, stone); }
+      else adjWall(G, a0, b0, a1, b1, -18.4, 0, -Math.cos(tm), -Math.sin(tm), 0, stone);
+      const ro = r + 0.4, c0 = [wc + ro * Math.cos(t0), ro * Math.sin(t0)], c1 = [wc + ro * Math.cos(t1), ro * Math.sin(t1)];
+      adjWall(G, a0, b0, a1, b1, 0, Y.par, -Math.cos(tm), -Math.sin(tm), 4, stone, 0, Y.par); adjWall(G, c0[0], c0[1], c1[0], c1[1], 0, Y.par, Math.cos(tm), Math.sin(tm), 4, stone, 0, Y.par);
+      lq(G, F(a0, b0, Y.par), F(a1, b1, Y.par), F(c1[0], c1[1], Y.par), F(c0[0], c0[1], Y.par), [0, 1, 0], [0, 0, 1, 0], stoneD);
+      adjSeg(S, wc + 2.4 * Math.cos(t0), 2.4 * Math.sin(t0), wc + 2.4 * Math.cos(t1), 2.4 * Math.sin(t1), 0, Y.par);
+    }
+    for (const sg of [-1, 1]) adjBox(G, wc - 0.2, wc + 0.2, sg * 2.4 - 0.2, sg * 2.4 + 0.2, Y.par, 2.6, 0, stoneD);
+    beam(G, F(wc, -2.6, 2.5), F(wc, 2.6, 2.5), 0.25, 0.3, C255(92, 70, 48), 0);
+  }
+  const mesh = G.mesh(ADJ_MAT); mesh.castShadow = true; mesh.receiveShadow = true; mesh.renderOrder = 6;
+  // water: the pool at the shaft's foot and the well
+  const wmat = new THREE.MeshLambertMaterial({ color: '#3a5a4c', emissive: '#0b1a14' });
+  const wg = new Geo(false);
+  { const P8 = oct(A.shc, 0, 4.0); for (let i = 1; i < 7; i++) wg.quad(F(...P8[0], Y.water), F(...P8[i], Y.water), F(...P8[i + 1], Y.water), F(...P8[i + 1], Y.water), [0, 1, 0], C255(255, 255, 255)); }
+  { const N = 24; for (let k = 0; k < N; k++) { const t0 = k / N * Math.PI * 2, t1 = (k + 1) / N * Math.PI * 2; wg.quad(F(A.wc, 0, Y.well), F(A.wc + 2.2 * Math.cos(t0), 2.2 * Math.sin(t0), Y.well), F(A.wc + 2.2 * Math.cos(t1), 2.2 * Math.sin(t1), Y.well), F(A.wc, 0, Y.well), [0, 1, 0], C255(255, 255, 255)); } }
+  const water = wg.mesh(wmat); water.renderOrder = 6; water.receiveShadow = true;
+  // ---- the garden round it: a paved border and forecourt, lawn beyond (not over the hole)
+  const GG = new Geo(true), near = (a, b) => S.inPoly(S.HOLE, a, b);
+  const paved = (a, b) => (a > -12 && a < 0.8 && Math.abs(b) < 6.5) || (a > -1.5 && a < 77.5 && Math.abs(b) < 7.6) || (a > 10.6 && a < 18.0 && Math.abs(b) < 15.6);
+  const cutsA = [...new Set([-14, 84, -12, 0.8, -1.5, 77.5, 10.6, 18.0, ...S.HOLE.map((p) => p[0])])].sort((x, y) => x - y);
+  const cutsB = [...new Set([-21, 21, -6.5, 6.5, -7.6, 7.6, -15.6, 15.6, ...S.HOLE.map((p) => p[1])])].sort((x, y) => x - y);
+  for (let j = 0; j < cutsB.length - 1; j++) for (let i = 0; i < cutsA.length - 1; i++) {
+    const a0 = cutsA[i], a1 = cutsA[i + 1], b0 = cutsB[j], b1 = cutsB[j + 1], am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+    if (near(am, bm)) continue; const p = paved(am, bm);
+    lq(GG, F(a0, b0, 0.025), F(a1, b0, 0.025), F(a1, b1, 0.025), F(a0, b1, 0.025), [0, 1, 0], [p ? 5 : 0, 0, 1, 0], p ? pave : lawn);
+  }
+  const gm = GG.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })); gm.receiveShadow = true; gm.renderOrder = 6;   // (not floodlit like the stone)
+  // the board at the forecourt
+  const sign = new THREE.Group();
+  { const tx = adjSignTex(), p = F(-9.5, 4.8), bd = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshLambertMaterial({ map: tx, side: THREE.DoubleSide }));
+    bd.position.set(p[0], 1.9, p[2]); bd.rotation.y = 0; sign.add(bd);
+    for (const sg of [-1, 1]) { const q = F(-9.5, 4.8 + sg * 1.05), po = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), new THREE.MeshLambertMaterial({ color: '#2f3438' })); po.position.set(q[0], 1.25, q[2]); sign.add(po); PROP_COL.circ.push([q[0], q[2], 0.08, 2.5]); }
+    sign.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.renderOrder = 10; } }); }
+  const grp = new THREE.Group(); grp.add(mesh, water, gm, sign); group.ground.add(grp);
+  S.meshes = grp; WCOL.stale = true; dirty = true;
+}
+
+// ---- people at the new places: a few on the stadium's podium and at its name; visitors at the stepwell (on the landing,
+// at the parapets looking down, on the deepest landing by the pool, in the forecourt). Made near, dropped far
+const NMS_PPL = [[160, 0.10, Math.PI, 0.2], [165, -0.12, Math.PI + 0.3, 0.7], [178, 0.06, 0, 0.45], [196, -0.03, Math.PI, 0.9], [162, 1.2, Math.PI, 0.33], [164, 2.6, Math.PI + 0.4, 0.61], [161, -1.9, Math.PI, 0.15]];
+const ADJ_PPL = [[-6, 1.5, 0, 0.2], [-7.5, -1.2, 0.2, 0.7], [12.0, 1.0, 0.6, 0.45, -4.4], [16.5, -2.0, Math.PI - 0.4, 0.9, -4.4], [24.5, 3.4, Math.PI / 2, 0.33], [33.0, -3.3, -Math.PI / 2, 0.61],
+  [48.5, 1.2, 0, 0.15, -14.3], [52.0, -4.6, 0.6, 0.77, -14.3], [10.2, 4.6, -1.0, 0.52], [38.5, 0.0, 0, 0.06, -11.0]];
+function stepPlacePeople(S, list, pos) {
+  if (!S.meshes) return;
+  const P = WALK.P, d = Math.hypot(P.x - S.x, P.z - S.z);
+  if (!S.ppl && d < 170 && CHAR.state === 2) S.ppl = { list: [], q: list.slice(0, LITE ? 4 : list.length) };
+  if (S.ppl && d > 250) { for (const e of S.ppl.list) { chDispose(e.C); e.H.removeFromParent(); } S.ppl = null; return; }
+  if (!S.ppl || !S.ppl.q.length) { if (S.ppl) for (const e of S.ppl.list) if (chVis(e.C)) e.C.mixer.update(1 / 60); return; }
+  const it = S.ppl.q.shift(), C = mkPerson(it[3], it[3] > 0.55); if (!C) return;
+  const [x, y, z, th] = pos(it), H = new THREE.Group(); H.add(C.root); scene.add(H);
+  H.position.set(x, y, z); H.rotation.y = th; chPlay(C, 'Idle', 0); C.mixer.update(0.3 + it[3] * 2); S.ppl.list.push({ C, H });
+}
+function stepNewPlaces() {
+  stepPlacePeople(NMS, NMS_PPL, ([r, t, th]) => { const p = NMS.P(r, t); const f = t + th; return [p[0], r < NMS.R.pod ? NMS.Y.pod : 0.02, p[2], Math.atan2(-Math.sin(f), Math.cos(f))]; });   // th: the way they face, from outward
+  stepPlacePeople(ADJ, ADJ_PPL, ([a, b, th, , y]) => { const p = ADJ.F(a, b); return [p[0], y === undefined ? 0.03 : y, p[2], Math.atan2(Math.cos(th), Math.sin(th))]; });   // th: 0 faces north (along the well)
 }
 
 // ================================================================ jobs: deliveries from Manek Chowk
@@ -9429,7 +10044,7 @@ function promAt(x, z) {
   }
   return false;
 }
-const baseY = (x, z) => (promAt(x, z) ? TR.river.py : 0);   // the ground with nothing built on it
+const baseY = (x, z) => (promAt(x, z) ? TR.river.py : ADJ.sunk(x, z) ? ADJ.Y.pool : 0);   // the ground with nothing built on it (in the stepwell's trench, its pool)
 // walls are [ax, az, bx, bz, y0, y1, kind]: kind 0 building, 1 riverfront wall, 2 flyover side, 3 pier, 4 BRTS station, 5 busway railing, 6 street furniture
 const CS = 7;
 function colBuild(x, z) { const g = colBuildJob(x, z); while (!g.next().done); }   // all at once (a jump, the first grid)
@@ -9532,7 +10147,9 @@ function* colBuildJob(x, z) {
   // Sidi Saiyyed Mosque: its walls, the compound wall and fence, the tank's rim; the plinth you step up onto
   for (const [ax, az, bx, bz, y0, y1] of SIDI.col) add(ax, az, bx, bz, y0, y1, 0);
   for (const [ax, az, bx, bz, y0, y1] of KNK.col) add(ax, az, bx, bz, y0, y1, 6);
-  for (const [ax, az, bx, bz, h, hw] of [...SIDI.decks, ...KNK.decks]) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h, h, hw, 0, 0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
+  for (const [ax, az, bx, bz, y0, y1] of [...NMS.col, ...ADJ.col]) add(ax, az, bx, bz, y0, y1, 1);   // (kind 1: solid and camera-clipping, but not a building outline)
+  for (const [ax, az, bx, bz, h0, h1, hw] of [...NMS.ramps, ...ADJ.ramps]) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h0, h1, hw, h1 - h0, h1 - h0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
+  for (const [ax, az, bx, bz, h, hw] of [...SIDI.decks, ...KNK.decks, ...NMS.decks, ...ADJ.decks]) { if (!near(ax, az, bx, bz)) continue; const did = D.length / 9; D.push(ax, az, bx, bz, h, h, hw, 0, 0); grid(dmap, did, ax, az, bx, bz, hw + 0.6); }
   if (TR && TR.metro) for (const [px, pz, ux, uz, top, base] of TR.metro.piers) if (Math.abs(px - x) < R && Math.abs(pz - z) < R) box(px, pz, ux, uz, 0.95, 1.1, base, top - 2.1);
   // BRTS: the railings along the busway, and the stations: glass sides, a raised platform you reach up the end ramps
   for (const rn of BRTS_RAILS) {
@@ -10188,7 +10805,7 @@ function stepWalk(dt) {
   if (W.av && W.av.mixer && W.mode !== 'walk' && !W.ride && (W.mode === 'cycle' || (W.rideMesh && W.rideMesh.userData.own))) ridePose(W.av, W.mode, W.crank || 0);
   chLightStep(); treeLod(dt);
   stepPedPool(dt);
-  stepManek(dt); stepSidi(dt); stepKankaria(dt); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
+  stepManek(dt); stepSidi(dt); stepKankaria(dt); stepNewPlaces(); gardenFx(dt); if (!GARDEN.cullDone && (GARDEN.cullT -= dt) <= 0) { GARDEN.cullT = 1; gardenCull(); }
   // --- camera
   if (W.panel) { W.yaw = lerpAng(W.yaw, Math.atan2(Math.cos(P.th), Math.sin(P.th)), Math.min(1, dt * 4)); W.pitch = lerp(W.pitch, 0.1, Math.min(1, dt * 4)); }
   else if (!W.ride && performance.now() - W.lookT > (W.mode === 'walk' ? 2500 : 1500) && Math.abs(P.v) > 1.5) W.yaw = lerpAng(W.yaw, Math.atan2(-Math.cos(P.th), -Math.sin(P.th)), Math.min(1, dt * (W.mode === 'walk' ? 1.2 : 2.2)));   // swing in behind, GTA style
@@ -10870,7 +11487,7 @@ async function boot() {
   buildGround();
   setProgress(0.6, `Paving ${META.counts.roads.toLocaleString()} road segments…`); await tick();
   buildRoads();
-  buildAirport(); if (CFG.buildings) { buildPolExtras(); buildDarwajas(); buildSidi(); } buildKankaria(); buildLandmarks3D();
+  buildAirport(); if (CFG.buildings) { buildPolExtras(); buildDarwajas(); buildSidi(); } buildKankaria(); buildStadium(); buildAdalaj(); buildLandmarks3D();
   setProgress(0.61, 'Building the riverfront and the metro…'); await tick();
   buildRiverfront(); await tick(); buildRiverProps(); await tick(); buildFlowerPark(); await tick();
   setProgress(0.615, 'Laying the metro and the BRTS…'); buildMetro(); await tick(); buildBRTS(); await tick();
@@ -10928,7 +11545,7 @@ function busCheck() {   // debug: every leg both ways - fallbacks, tightest turn
   } });
   return out;
 }
-window.AMD = { IC, JOB, SIDI, KNK, jobPlaces, jobTarget, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
+window.AMD = { IC, JOB, SIDI, KNK, NMS, ADJ, jobPlaces, jobTarget, get FLOWER() { return FLOWER; }, rebuildAvatar, MKC, seatPose, GARDEN, gardenBedAt, underDeck, nearPier, decodeBld, chBuf, nearestRoad, travelTo, travelPlaces, openBigMap, get MANEK() { return MANEK; }, SND, get ATAL() { return ATAL; }, busPose, DRESS, PERF, STR, enterWalk, exitWalk, WALK, colBuild, groundAt, promAt, WCOL, PEDPOOL, busCheck, busTurn, makeChar, chPlay, CHAR, cycleRide, RIDE_SPEC, ACC, act, cycleRide, setWeather, setWeatherNow: (n) => { setWeather(n); wxTt = 0.9999; }, get WX() { return { name: wxName, C: WXC, D: WXD }; }, get IND() { return IND; }, U, STATS, view, flyTo, setTime, settings, sun, renderer, TIMES, group, get TR() { return TR; }, get TRAINS() { return TRAINS; }, get TRAF() { return TRAF; }, get PEDS() { return PEDS; }, get META() { return META; }, get WORKS() { return WORKS; }, get ROADS() { return ROADS; }, get BUSES() { return BUSES; }, get tod() { return tod; }, stopFly: () => { fly = null; }, poke: () => { dirty = true; }, chunks, get queue() { return queue.length; } };
 requestAnimationFrame(frame);
 boot().catch((e) => {
   console.error(e);
