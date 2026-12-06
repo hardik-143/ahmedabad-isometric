@@ -2253,8 +2253,8 @@ function buildFlowerPark() {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const draw = () => {
       g2.fillStyle = '#1f6b3a'; g2.fillRect(0, 0, 1024, 160); g2.fillStyle = '#ffd166'; g2.textAlign = 'center';
-      g2.font = '800 62px "Noto Sans Gujarati", sans-serif'; g2.fillText('રિવરફ્રન્ટ ફ્લાવર પાર્ક', 512, 70);
-      g2.font = '700 44px "Barlow Condensed", Arial, sans-serif'; g2.fillStyle = '#ffffff'; g2.fillText('RIVERFRONT FLOWER PARK', 512, 134);
+      g2.font = '800 62px "Noto Sans Gujarati", sans-serif'; g2.fillText('રિવરફ્રન્ટ ફ્લાવર પાર્ક', 512, 70, 980);
+      g2.font = '700 44px "Barlow Condensed", Arial, sans-serif'; g2.fillStyle = '#ffffff'; g2.fillText('RIVERFRONT FLOWER PARK', 512, 134, 980);
       t.needsUpdate = true;
     };
     draw(); document.fonts.load('800 62px "Noto Sans Gujarati"').then(draw).catch(() => {});
@@ -2883,8 +2883,14 @@ function buildProps(ch) {   // one step a call (the buildings' parapets, the cel
   }
   ch.propsDone = true;
   const pb = chBuf(ch, 'props'); if (!pb) return true;
-  const r = new Reader(pb[0], pb[1]); const n = r.u32();
-  const X = r.arr(Int16Array, n), Z = r.arr(Int16Array, n), Y = r.arr(Uint16Array, n), T = r.arr(Uint8Array, n), RO = r.arr(Uint8Array, n), SC = r.arr(Uint8Array, n);
+  const r = new Reader(pb[0], pb[1]); let n = r.u32();
+  let X = r.arr(Int16Array, n), Z = r.arr(Int16Array, n), Y = r.arr(Uint16Array, n), T = r.arr(Uint8Array, n), RO = r.arr(Uint8Array, n), SC = r.arr(Uint8Array, n);
+  // nothing is left on the roofs of buildings a place has cleared away (no tank hanging in the air over Manek Chowk's stalls)
+  const clr = CLEAR_AREAS.filter((o) => Math.abs(o.x - ch.ox) < 600 + o.r && Math.abs(o.z - ch.oz) < 600 + o.r);
+  if (clr.length) {
+    const keep = []; for (let i = 0; i < n; i++) { const x = ch.ox + X[i] * 0.1, z = ch.oz + Z[i] * 0.1; if (!clr.some((o) => o.inside(x, z))) keep.push(i); }
+    if (keep.length < n) { [X, Z, Y, T, RO, SC] = [X, Z, Y, T, RO, SC].map((A) => A.constructor.from(keep, (i) => A[i])); n = keep.length; }
+  }
   let nt = 0, nm = 0, ns = 0; for (let i = 0; i < n; i++) T[i] === 0 ? nt++ : T[i] === 2 ? ns++ : nm++;   // 1 and 3: stair rooms
   const tanks = new THREE.InstancedMesh(tankGeo, tankMat, Math.max(nt, 1)); tanks.count = nt;
   const mum = new THREE.InstancedMesh(mumtyGeo, mumtyMat, Math.max(nm, 1)); mum.count = nm;
@@ -4409,7 +4415,7 @@ function stallSign(gu, en, bg) {
   c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
   let fs = 96; do { c.font = `800 ${fs}px "Noto Sans Gujarati", "Gujarati Sangam MN", Shruti, sans-serif`; fs -= 2; } while (c.measureText(gu).width > 900 && fs > 40);
   c.fillText(gu, 512, 86);
-  c.font = '700 34px "Barlow Condensed", Arial, sans-serif'; c.fillText(en.split('').join(String.fromCharCode(8202)), 512, 160);
+  c.font = '700 34px "Barlow Condensed", Arial, sans-serif'; c.fillText(en.split('').join(String.fromCharCode(8202)), 512, 160, 980);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; return t;   // glTF UVs run top-down
 }
 async function riverStalls(x, z, nx, nz) {
@@ -4680,8 +4686,8 @@ async function buildManek() {
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 160; const c = cv.getContext('2d');
       c.fillStyle = '#b8322a'; c.fillRect(0, 0, 1024, 160); c.fillStyle = '#f4c542'; c.fillRect(0, 0, 1024, 10); c.fillRect(0, 150, 1024, 10);
       c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = '800 62px "Noto Sans Gujarati", sans-serif'; c.fillText('માણેકચોક ખાણીપીણી બજાર', 512, 64);
-      c.font = '700 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('M A N E K   C H O W K   ·   N I G H T   F O O D   M A R K E T', 512, 122);
+      c.font = '800 62px "Noto Sans Gujarati", sans-serif'; c.fillText('માણેકચોક ખાણીપીણી બજાર', 512, 64, 980);
+      c.font = '700 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('M A N E K   C H O W K   ·   N I G H T   F O O D   M A R K E T', 512, 122, 980);
       const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
       const mat = new THREE.MeshLambertMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.25 });
       const pole = new THREE.MeshLambertMaterial({ color: '#a8844f' });
@@ -5468,10 +5474,10 @@ function buildSidi() {
     const cv = document.createElement('canvas'); cv.width = 640; cv.height = 400; const c = cv.getContext('2d');
     c.fillStyle = '#1f4f8f'; c.fillRect(0, 0, 640, 400); c.strokeStyle = '#f4f4f4'; c.lineWidth = 10; c.strokeRect(14, 14, 612, 372);
     c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '800 60px "Noto Sans Gujarati", sans-serif'; c.fillText('સીદી સૈયદની જાળી', 320, 104);
-    c.font = '700 54px "Barlow Condensed", Arial, sans-serif'; c.fillText('SIDI SAIYYED MOSQUE', 320, 196);
-    c.font = '600 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('BUILT 1572–73  ·  MONUMENT OF NATIONAL IMPORTANCE', 320, 270);
-    c.fillText('PLEASE REMOVE FOOTWEAR BEFORE ENTERING', 320, 326);
+    c.font = '800 60px "Noto Sans Gujarati", sans-serif'; c.fillText('સીદી સૈયદની જાળી', 320, 104, 600);
+    c.font = '700 54px "Barlow Condensed", Arial, sans-serif'; c.fillText('SIDI SAIYYED MOSQUE', 320, 196, 600);
+    c.font = '600 30px "Barlow Condensed", Arial, sans-serif'; c.fillText('BUILT 1572–73  ·  MONUMENT OF NATIONAL IMPORTANCE', 320, 270, 600);
+    c.fillText('PLEASE REMOVE FOOTWEAR BEFORE ENTERING', 320, 326, 600);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
     const p = F(A1 + 1.3, gate[0] - 2.2, 0), b = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.19), new THREE.MeshLambertMaterial({ map: tx, side: THREE.DoubleSide }));
     b.position.set(p[0], 1.85, p[2]); b.rotation.y = Math.atan2(S.ux, S.uz); sign.add(b);
@@ -5576,19 +5582,39 @@ function knRailTex() {   // the lakefront's steel railing: posts, three rails
   for (let x = 16; x < 256; x += 16) if (x % 128) c.fillRect(x, 58, 3, 38);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
-function knBalloonTex() {   // the envelope: coloured gores, a white band with the ride's name
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d');
-  const G = ['#d7262e', '#f2f2f2', '#1f5fae', '#f2f2f2', '#f4b41a', '#f2f2f2', '#2a9d5b', '#f2f2f2'];
-  for (let k = 0; k < 16; k++) { c.fillStyle = G[k % G.length]; c.fillRect(k * 64, 0, 64, 512); }
-  c.fillStyle = '#ffffff'; c.fillRect(0, 196, 1024, 120);
-  c.fillStyle = '#1b2f5e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 64px "Barlow Condensed", Arial, sans-serif';
-  c.fillText('KANKARIA BALLOON SAFARI', 256, 258); c.fillText('KANKARIA BALLOON SAFARI', 768, 258);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+function knFaceUp(g) {   // flat double-sided ground: turn every triangle face-up, or three.js shades its underside (dark)
+  const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : P.length / 3;
+  const v = (t) => (I ? I[t] : t) * 3, swap = (A, k, i, j) => { for (let q = 0; q < k; q++) { const w = A[i * k + q]; A[i * k + q] = A[j * k + q]; A[j * k + q] = w; } };
+  for (let t = 0; t < n; t += 3) {
+    const a = v(t), b = v(t + 1), c = v(t + 2);
+    const ux = P[b] - P[a], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vz = P[c + 2] - P[a + 2];
+    if (uz * vx - ux * vz >= 0) continue;
+    if (I) { const k = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = k; }
+    else for (const at of Object.values(g.attributes)) swap(at.array, at.itemSize, t + 1, t + 2);
+  }
+  if (I) g.index.needsUpdate = true; else for (const at of Object.values(g.attributes)) at.needsUpdate = true;
+}
+function knBalloonTex() {   // the envelope: coloured gores, a white band with the ride's name (twice, each sized to fit its half)
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv);
+  const fit = (txt, wt, px, max) => { let f = px; do { c.font = `${wt} ${f}px "Barlow Condensed", Arial, sans-serif`; f -= 2; } while (c.measureText(txt).width > max && f > 16); };
+  const draw = () => {
+    const G = ['#d7262e', '#f2f2f2', '#1f5fae', '#f2f2f2', '#f4b41a', '#f2f2f2', '#2a9d5b', '#f2f2f2'];
+    for (let k = 0; k < 16; k++) { c.fillStyle = G[k % G.length]; c.fillRect(k * 64, 0, 64, 512); }
+    c.fillStyle = '#ffffff'; c.fillRect(0, 196, 1024, 120);
+    c.fillStyle = '#1b2f5e'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const cx of [0, 512, 1024]) {   // the one at the seam is drawn in two halves that meet round the back
+      fit('KANKARIA', 800, 76, 280); c.fillText('KANKARIA', cx, 240, 280);
+      fit('BALLOON SAFARI', 700, 40, 280); c.fillText('BALLOON SAFARI', cx, 291, 280);
+    }
+    t.needsUpdate = true;
+  };
+  draw(); if (document.fonts && document.fonts.load) document.fonts.load('800 76px "Barlow Condensed"').then(draw).catch(() => {});
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function knSign(lines, w, h, bg, fg) {   // a board: [text, font, y] lines on a coloured ground
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
   c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const [t, f, y] of lines) { c.font = f; c.fillText(t, w / 2, y); }
+  for (const [t, f, y] of lines) { c.font = f; c.fillText(t, w / 2, y, w - 24); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 function buildKankaria() {
@@ -5616,7 +5642,7 @@ function buildKankaria() {
       for (const p of q) { pos.push(p[0], 0.045, p[1]); uv.push(p[0] / 2.2, p[1] / 2.2); }
       idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); knFaceUp(g); g.computeVertexNormals();
     for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
     g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
   }
@@ -5639,7 +5665,7 @@ function buildKankaria() {
     flat.push(...isl.flat());
     const tri = earcut(flat, [hole], 2), pos = [];
     for (let k = 0; k < flat.length; k += 2) pos.push(flat[k], KN_Y.water, flat[k + 1]);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(tri); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(tri); knFaceUp(g); g.computeVertexNormals();
     for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
     g.computeBoundingSphere(); const w = new THREE.Mesh(g, RWATER); w.renderOrder = 9; grp.add(w); out.push(w);
   }
@@ -5659,7 +5685,7 @@ function buildKankaria() {
     const iw = [[ISL.x0 + 1, ISL.z0 + 1], [ISL.x1 - 1, ISL.z0 + 1], [ISL.x1 - 1, ISL.z1 - 1], [ISL.x0 + 1, ISL.z1 - 1]], ow = [[ISL.x0 + 4.5, ISL.z0 + 4.5], [ISL.x1 - 4.5, ISL.z0 + 4.5], [ISL.x1 - 4.5, ISL.z1 - 4.5], [ISL.x0 + 4.5, ISL.z1 - 4.5]];
     for (let k = 0; k < 4; k++) quadP([iw[k], iw[(k + 1) % 4], ow[(k + 1) % 4], ow[k]]);
     quadP([[ic[0] - 4.5, ISL.z1 - 4.5], [ic[0] + 4.5, ISL.z1 - 4.5], [ic[0] + 4.5, BR.z1], [ic[0] - 4.5, BR.z1]]);   // down the causeway to the bridge
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); knFaceUp(g); g.computeVertexNormals();
     for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
     g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
     // lawn on the island and along the causeway (the parkland under it is the same green, this is a little brighter and lit)
@@ -5780,7 +5806,7 @@ function buildKankaria() {
       for (const g of [-0.305, 0.305]) beam(G, [a[0] + vx * g, 0.16, a[1] + vz * g], [b[0] + vx * g, 0.16, b[1] + vz * g], 0.07, 0.1, grey, 0);
       for (let s = 0.3; s < l; s += 0.6) sl.push([a[0] + ex / l * s, a[1] + ez / l * s, Math.atan2(ex, ez)]);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); knFaceUp(g); g.computeVertexNormals();
     for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
     g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#8a8278' })));
     const sg = new THREE.BoxGeometry(1.1, 0.1, 0.2), im = new THREE.InstancedMesh(sg, new THREE.MeshLambertMaterial({ color: '#5a4636' }), sl.length);
@@ -5859,7 +5885,7 @@ function buildKankaria() {
     // the avenue: pavers from the gate to the walk
     const z0 = off(OUT, 8)[16][1], pos = [], uv = [];
     for (const [x, z] of [[gx - 6, z0], [gx + 6, z0], [gx + 6, gz], [gx - 6, z0], [gx + 6, gz], [gx - 6, gz]]) { pos.push(x, 0.045, z); uv.push(x / 2.2, z / 2.2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); knFaceUp(g); g.computeVertexNormals();
     for (let q = 0; q < g.attributes.normal.count; q++) g.attributes.normal.setXYZ(q, 0, 1, 0);
     g.computeBoundingSphere(); add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pav, side: THREE.DoubleSide })));
     K.gate = [gx, gz];
@@ -9937,7 +9963,7 @@ function dressAtlas() {   // 1024 x 1024: 14 signboards (512 x 112), then a lit 
     c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
     let fs = 56; do { c.font = `700 ${fs}px "Noto Sans Gujarati", "Gujarati Sangam MN", Shruti, sans-serif`; fs -= 2; } while (c.measureText(gu).width > 470 && fs > 30);
     c.fillText(gu, x + 256, y + 46);
-    c.font = '700 19px "Barlow Condensed", Arial, sans-serif'; c.fillText(en.split('').join(String.fromCharCode(8202)), x + 256, y + 92);
+    c.font = '700 19px "Barlow Condensed", Arial, sans-serif'; c.fillText(en.split('').join(String.fromCharCode(8202)), x + 256, y + 92, 480);
   });
   // a lit shop: shelves of colourful stock round a counter
   { const x = 0, y = 784; const g = c.createLinearGradient(0, y, 0, y + 240); g.addColorStop(0, '#fff1c9'); g.addColorStop(1, '#e8b86a'); c.fillStyle = g; c.fillRect(x, y, 512, 240);
