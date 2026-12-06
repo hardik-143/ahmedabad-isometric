@@ -317,6 +317,17 @@ html.port body.walking #radarWrap{top:10px}
 #setMenu .sm>button small{display:block;margin-top:3px;font:600 12px Barlow,sans-serif;letter-spacing:.04em;color:#ff9a2e}
 #setMenu .sm>button[data-a=quit]{color:#ffb3a7}
 html.land #setMenu .sm{gap:4px} html.land #setMenu h2{font-size:34px} html.land #setMenu .hd{margin-bottom:4px} html.land #setMenu .sm>button{padding:8px 14px;font-size:22px}
+#graphicsForm{display:none;width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border-radius:14px;background:#151a20;color:#f0f1f3}
+#setMenu.editing-graphics .sm{display:none}
+#setMenu.editing-graphics #graphicsForm{display:block}
+#graphicsForm label{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 14px Barlow,system-ui,sans-serif;padding:6px 0}
+#graphicsForm select{color:#fff;background:#282f37;border:1px solid #626b75;border-radius:5px;padding:5px;min-width:9em}
+.graphics-options{border-block:1px solid #3d444c;margin:8px 0}
+.graphics-actions{display:flex;justify-content:flex-end;gap:7px}
+.graphics-actions button{background:#303842;color:white;border:0;border-radius:6px;padding:9px 12px;font-weight:650;cursor:pointer}
+.graphics-actions button:last-child{background:#ffc177;color:#271b10}
+#graphicsForm output{font-size:13px}
+#setMenu .sm{max-height:calc(100dvh - 24px);overflow:auto}
 /* quit: the title card (Play takes you back where you were) */
 #titleCard{position:fixed;inset:0;z-index:75;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;
   background:radial-gradient(ellipse at 50% 40%,rgba(40,26,12,.92),rgba(6,8,10,.97) 70%)}
@@ -466,8 +477,16 @@ html.port #rotPop.on{display:flex}
     <button type="button" data-a="avatar">Change avatar</button>
     <button type="button" data-a="profile"><span>Sign in</span><small>Keep your look and your cash</small></button>
     <button type="button" data-a="map">Map</button>
+    <button type="button" data-a="graphics">Graphics</button>
     <button type="button" data-a="quit">Quit</button>
-  </div></div>
+  </div>
+  <form id="graphicsForm">
+    <div class="hd"><h2 id="graphicsTitle">Graphics</h2><button class="x" type="button" data-back aria-label="Back to pause menu">↩</button></div>
+    <label>Quality preset<select name="preset"></select></label>
+    <div class="graphics-options"></div>
+    <output aria-live="polite"></output>
+    <div class="graphics-actions"><button type="submit" value="later">Save for next launch</button><button type="submit" value="restart">Save &amp; restart</button></div>
+  </form></div>
   <div id="titleCard"><h1 class="big"><span class="gta">GTA</span> AHMEDA<b>BAD</b></h1><div class="sub">Amdavad in 3D · Free in your browser</div>
     <button id="tcPlay" type="button">Play</button>
     <a class="ig" href="https://www.instagram.com/gta.ahmedabad/" target="_blank" rel="noopener">Follow @gta.ahmedabad</a>

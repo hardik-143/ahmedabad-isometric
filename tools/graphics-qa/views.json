@@ -1,0 +1,59 @@
+[
+  {
+    "id": "riverfront",
+    "name": "Sabarmati Riverfront · I Love Amdavad",
+    "x": -187.90867553,
+    "z": 937.65737846,
+    "face": [-167.5414104, 934.3905277],
+    "pitch": 0.06
+  },
+  {
+    "id": "patang",
+    "name": "Patang Hotel from the south",
+    "x": -278,
+    "z": 1078,
+    "face": [-289.5, 955.5],
+    "pitch": -0.13
+  },
+  {
+    "id": "residential",
+    "name": "Swastik Society Road",
+    "x": -1489.1,
+    "z": -241.8,
+    "face": [-1462, -296],
+    "pitch": 0.09
+  },
+  {
+    "id": "commercial",
+    "name": "Chimanlal Girdharlal Road",
+    "x": -1610,
+    "z": 428,
+    "face": [-1590, 377],
+    "pitch": 0.05
+  },
+  {
+    "id": "old-city",
+    "name": "Manek Chowk",
+    "x": 1394.3,
+    "z": 1302.5,
+    "face": [1393.6, 1278],
+    "pitch": 0.1
+  },
+  {
+    "id": "transit",
+    "name": "Janmarg · M J Library",
+    "x": -483,
+    "z": 1267,
+    "face": [-447, 1254],
+    "pitch": 0.09,
+    "mode": "scooter"
+  },
+  {
+    "id": "water",
+    "name": "Sabarmati lower promenade toward Ellis Bridge",
+    "x": -156,
+    "z": 929,
+    "face": [-122, 973],
+    "pitch": 0.05
+  }
+]

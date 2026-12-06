@@ -100,6 +100,28 @@ def rod(a, b, r, m, verts=8):
     return o
 
 
+def panel(name, sections, material, sides=16):
+    """Loft a pressed panel along the wheelbase. Each section is x, half width, bottom and crown."""
+    verts, faces = [], []
+    for x, width, bottom, top in sections:
+        for k in range(sides):
+            angle = 2 * math.pi * k / sides
+            verts.append((x, width * math.cos(angle), (bottom + top) / 2 + (top - bottom) / 2 * math.sin(angle)))
+    for i in range(len(sections) - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    faces += [tuple(reversed(range(sides))), tuple(range(len(verts) - sides, len(verts)))]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(material)
+    for poly in mesh.polygons[:-2]:
+        poly.use_smooth = True
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    PARTS.append(obj)
+
+
 def finish(name):
     """Apply modifiers and join everything built since the last finish() into one object called name."""
     global PARTS
@@ -114,7 +136,7 @@ def finish(name):
     o = bpy.context.active_object
     o.name = name
     o.data.name = name
-    bpy.ops.object.shade_flat()
+    # Keep authored rounded panel normals and crisp casing edges.
     PARTS = []
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     print(f'{name}: {tris} triangles, materials {[m.name for m in o.data.materials]}')
@@ -178,6 +200,21 @@ def bus():
     box(L0 - 0.012, L0 + 0.01, -W + 0.2, W - 0.2, 1.4, 2.5, C['glass'])
     box(-2.6, 2.4, -0.95, 0.95, ZT - 0.02, ZT + 0.36, C['roof'], bevel=0.12, seg=3)
     box(-5.4, -3.4, -0.85, 0.85, ZT - 0.02, ZT + 0.18, C['roof'], bevel=0.05)
+    # Side enamel fleet boards, service display and rear registration sit proud of the metalwork.
+    for side in (-1, 1):
+        y = side * (W + 0.018)
+        box(-0.85, 0.85, y - 0.006, y + 0.006, 1.13, 1.37, C['brand'])
+    box(L0 - 0.061, L0 - 0.052, -0.27, 0.27, 0.61, 0.77, C['fleetPlate'])
+    box(xr + 0.031, xr + 0.041, -0.88, 0.88, 2.64, 2.89, C['destination'])
+    # Intake slots and roof-mounted condenser fan guards.
+    for x in (-1.5, 0.65):
+        cyl(x, 0, ZT + 0.365, 0.49, 0.022, C['dark'], 20, axis='Z')
+        for j in range(-3, 4):
+            y = j * 0.11
+            dx = math.sqrt(0.45**2 - y**2)
+            rod((x-dx, y, ZT+0.39), (x+dx, y, ZT+0.39), 0.012, C['rim'], 5)
+    for j in range(5):
+        box(L0-.025, L0-.01, -.56, .56, .87+j*.075, .90+j*.075, C['dark'])
     finish('Bus')
 
 
@@ -209,8 +246,18 @@ def scooter():
         rod((0.48, s * 0.16, 1.08), (0.46, s * 0.2, 1.3), 0.008, C['chrome'])          # mirror stalks
         box(0.43, 0.49, s * 0.2 - 0.06, s * 0.2 + 0.06, 1.28, 1.36, D)                  # mirrors
         box(0.62, 0.65, s * 0.1 - 0.025, s * 0.1 + 0.025, 0.9, 0.95, C['ind'])          # front indicators
-    box(-0.8, -0.18, -0.19, 0.19, 0.36, 0.72, P, bevel=0.1, seg=3, taper=0.03)          # rear body
-    box(-0.74, -0.1, -0.15, 0.15, 0.71, 0.8, S, bevel=0.04, seg=2)                      # seat
+    panel('Pressed rear fairing', [(-.82,.105,.53,.65),(-.72,.22,.44,.72),
+          (-.50,.235,.37,.77),(-.28,.215,.36,.74),(-.13,.15,.36,.66)], P)
+    panel('Piped seat', [(-.78,.10,.70,.765),(-.66,.19,.71,.81),(-.42,.20,.705,.80),
+          (-.20,.15,.69,.775),(-.075,.095,.68,.75)], S)
+    panel('Front mudguard', [(.34,.06,.38,.44),(.46,.108,.43,.52),(.62,.11,.46,.545),
+          (.76,.095,.423,.51),(.84,.044,.39,.44)], P, 12)
+    for side in (-1,1):
+        rod((.43, side*.094,.55),(.62,side*.094,.255),.020,C['chrome'],8)
+        for j in range(3):
+            rod((-.65+j*.072,side*.22,.545),(-.57+j*.072,side*.222,.59),.009,D,6)
+        box(.425,.432,side*.20-.05,side*.20+.05,1.29,1.348,C['mirror'])
+    box(-.841,-.83,-.105,.105,.424,.493,C['scootPlate'])
     box(-0.83, -0.79, -0.1, 0.1, 0.55, 0.64, C['tail'])                                 # tail lamp
     rod((-0.78, -0.17, 0.82), (-0.5, -0.17, 0.82), 0.012, C['chrome'])                  # grab rail
     rod((-0.78, 0.17, 0.82), (-0.5, 0.17, 0.82), 0.012, C['chrome'])
@@ -252,8 +299,20 @@ def auto():
         box(1.02, 1.07, s * 0.72 - 0.05, s * 0.72 + 0.05, 1.29, 1.41, D)
     box(1.3, 1.37, -0.11, 0.11, 0.72, 0.86, C['head'])                                  # headlamp
     box(-1.0, -0.6, -0.69, 0.69, 0.36, 0.42, C['dark'])                                 # rear wheel arches
+    # Roof seams, passenger grab handles, mirrors and the rear registration.
+    for side in (-1,1):
+        rod((-1.27,side*.676,1.69),(.88,side*.676,1.69),.013,C['dark'])
+        rod((-.68,side*.605,1.56),(-.38,side*.605,1.56),.015,C['chrome'])
+        box(1.014,1.021,side*.72-.043,side*.72+.043,1.297,1.402,C['mirror'])
+        for j in range(3):
+            box(-1.348,-1.331,side*.47-.11,side*.47+.11,.735+j*.029,.746+j*.029,D)
+    box(-1.365,-1.348,-.155,.155,.57,.68,C['rickPlate'])
     finish('Auto')
 
+
+C.update(scootPlate=mat('ScooterPlate',(229,230,222),.46), rickPlate=mat('RickPlate',(239,190,54),.48),
+         fleetPlate=mat('BusPlate',(239,190,54),.48), brand=mat('JanmargBoard',(235,232,220),.46),
+         destination=mat('ServiceBoard',(25,29,30),.50), mirror=mat('MirrorFace',(174,185,190),.13,.90))
 
 bus()
 wheel('BusWheel', 0.5, 0.3, 0.3, spokes=6, hub=0.09)

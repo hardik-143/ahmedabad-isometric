@@ -1,16 +1,16 @@
-# Ahmedabad · Isometric City
+# GTA Ahmedabad
 
-A GTA-style isometric 3D map of Ahmedabad that runs in the browser (Three.js / WebGL), built from open data.
+A third-person browser game built on Ahmedabad’s real building footprints, estimated heights, street network and transit alignments. It opens in the Sabarmati Riverfront garden near the Patang Hotel. Buildings and trees stream in 1 km chunks. Walk, ride a cycle, scooter or auto, take the metro or Janmarg BRTS, and explore the existing delivery jobs.
 
-> **Current main is the base map.** Buildings (and the rooftop details, pol gates, darwajas, construction sites and
-> factories that go with them), weather and golden hour / night are switched off, and there is no road traffic (only
-> Janmarg buses and the metro run). It opens straight on foot at the foot of the Patang Hotel, with no map view
-> (`CFG.start`); C still gives you a cycle, scooter or rickshaw. Buildings are on and stream in by 1 km chunk around you
-> (see Streaming). Roads, the Sabarmati and its bridges, the metro, Janmarg BRTS, trees and the Patang Hotel stay. Every layer is still in the
-> code: flip the switches in the `CFG` object at the top of `public/app.js`. The branch `full-city` has everything on,
-> 
+Serve the checked-in game locally with `python3 -m http.server 8000 --directory public` and open [localhost:8000](http://localhost:8000/). The gear menu includes **Graphics**. Press **T** to cycle morning, noon, golden hour and night. Weather and general road traffic are feature switches in `CFG`.
 
-- ~150k real building footprints with surveyed heights, 73k road segments, the Sabarmati and lakes, parks, rail
+See the [graphics architecture and material library](docs/graphics/architecture.md) & [asset credits](docs/graphics/assets.md)
+
+## City systems
+
+The source includes the following layers. The default game enables Patang, riverfront bridges, metro, BRTS, pedestrians and personal vehicles. The other landmark, industry, traffic and weather layers can be enabled in `CFG`.
+
+- 245,225 source building footprints with estimated heights, including 26 modeled construction sites, 73,511 road segments, the Sabarmati and lakes, parks, rail
 - Flyovers and river bridges lifted onto decks where roads actually cross roads, rail or water
 - Narendra Modi & Sardar Patel stadium bowls, Atal Bridge with its kite canopy
 - Ahmedabad Metro: Blue, Red, Yellow and Violet line viaducts, 43 stations (4 underground), tunnel portals, a train every few stations that turns back over a scissors crossover beyond each terminal
@@ -28,6 +28,8 @@ A GTA-style isometric 3D map of Ahmedabad that runs in the browser (Three.js / W
 - `tools/` – the data pipeline that produces `public/data`
 
 ## Rebuild the data
+
+The working site ships with the packed geography. The offline rebuild writes a standalone site to `dist/`.
 
 ```bash
 bash tools/build.sh   # needs Python 3.11+, downloads ~250 MB of open data, ~3 minutes
@@ -154,19 +156,17 @@ Fog: a ground fog about 35 m deep, so towers rise out of it. Heatwave: a strong,
 dusty haze.
 
 ### Explore on foot
-Press F (or the button at the top) to drop into the street with a third-person camera that swings in behind you, GTA
-style. People are Quaternius's CC0 Animated Men and Animated Women packs (`public/models/people`, six bodies, ~0.9 MB,
-loaded only on foot): their clothes are real geometry with their own materials, so everyone is recoloured (shirt,
-t-shirt, kurta, shirt & tie, suit, saree, salwar kameez, jacket & jeans; skin and hair colour), and saree / kurta /
-kameez add a skirt on the hip bone. Each body carries its own clips: idle, walk, run, jump, running jump, sitting.
+The game opens on foot with a third-person follow camera. The character library includes eight textured Mixamo
+bodies and six CC0 Quaternius bodies. Shared garment patterns, skin and hair materials support outfits including
+kurtas, sarees, salwar kameez and office wear. The rigs support standing, walking, running, jumping and sitting.
 Walk and run are motion capture: the three.js Soldier example's Mixamo clips, retargeted offline onto each body
 (`tools/retarget`, written to `public/models/people/mocap.json`, 48 KB gzipped). The Soldier's idle is a combat stance
 (feet wide, knees bent, hunched), so people keep their own relaxed idle.
 Smoothness: walk and run speeds were measured from the planted foot (3.82 and 10.6 model units a second for the mocap) and every
 clip plays at ground speed / clip speed, so feet do not slide; walk and run switch with hysteresis (run above 2.8 m/s,
 back to walk below 2.3) keeping the stride's phase; 0.18 s crossfades, a short pause before idling, a running jump
-when moving; height eases onto ramps and kerbs; the camera target is eased. The nearest 24 pedestrians become these
-people, dressed from their own colours.
+when moving. Height eases onto ramps and kerbs. Nearby pedestrians use animated rigs with their own clothes and
+colors. The active rig budget is up to 14 on the lighter view tiers and 42 on the denser tiers.
 Controls: WASD run, Shift sprint, Caps Lock walk, Space jump, mouse or drag to look, wheel to zoom. F gets you on the
 auto rickshaw or scooter beside you (out of traffic, or one you left parked) and off again, where it stays parked;
 C cycles through your own cycle, scooter and auto rickshaw and back on foot (on the cycle the sitting clip is leaned forward and two-bone IK puts the feet on the turning pedals and the hands on the bars; two-wheelers lean into turns); E boards a metro train or a Janmarg bus at a station (Q skips the wait). Flyover
@@ -183,17 +183,16 @@ profile is kept in localStorage.
 ### Streaming (on foot)
 On foot nothing city-wide is downloaded for buildings, cell houses, rooftop props or trees: `tools/stream_pack.py`
 (run at the end of `pack.py`) writes each 1 km chunk's slices of those layers to its own small file,
-`public/data/s/<cx>_<cy>.bin` (1,330 files, ~15 KB each on average). The app fetches the chunks within ~1.6 km of you
-(four at a time, nearest first), meshes one a frame, builds cell houses in slices of 400, and drops chunks once you
-are ~2.6 km away; fog closes the view before the edge. A start at the Patang Hotel downloads ~3.4 MB in all (roads,
-transit, meta and nine chunks) instead of ~24 MB. The map view still loads the whole-city files.
+`public/data/s/<cx>_<cy>.bin` (1,330 files, ~15 KB each on average). The streaming radius extends 530 m beyond
+the preset view distance. The app fetches up to four chunks at once, meshes the nearest loaded chunk first and
+builds cell houses in slices of 400. It releases chunks beyond the view distance plus 1,150 m. The map view
+loads the whole-city files.
 
 ### Street dress
-Ordinary blocks are painted in Ahmedabad colours (raspberry, coral, peach, cream, mustard, teal, sky, lilac, pink,
-mint, brick) instead of the survey's pale tints. Within ~250 m of you, built per 60 m cell as you walk: every wall that
-faces a road gets shops along its ground floor (a lit shop or a rolling shutter, a Gujarati signboard from a canvas
-atlas, often a striped awning), and about 60% of residential blocks get balconies (slab, solid parapet in the
-building's paint, steel rail) on the upper floors, lined up with the windows the facade shader draws.
+Near the player, 60 m cells add physical frontage detail out to 75–210 m, according to the graphics setting.
+Road frontage, footprint and floor count help choose the building profile. Street-facing details include deep
+shop entries, shutters, bilingual signage, stair doors, apartment balconies, metal rails and external condensers.
+Farther away, batched facade shading carries the floor and window pattern.
 
 ### Riverfront furniture
 The upper promenade's lamps are black poles with glowing globes; between them stand benches facing the river, a green
@@ -288,6 +287,6 @@ drivers stop for anyone on the carriageway ahead. Pedestrians keep left, sideste
 pushed apart when closer than 0.6 m. They cross junction mouths and turn back where a footpath would run along
 another carriageway for a long way.
 
-While nothing is being dragged the scene redraws at about 30 fps with traffic on screen, 20 fps with only trains or
-buses and 12-15 fps otherwise; the simulation steps only on drawn frames. Moving things cast no shadows (the shadow map
-only refreshes when the camera moves).
+The map reduces its redraw rate when it is idle. The third-person view follows the animation frame clock.
+Its directional shadow map tracks the camera, with less frequent updates at lower detail settings. Nearby
+characters and vehicles also share a contact-shadow batch when contact occlusion is enabled.
