@@ -1,0 +1,329 @@
+{
+  "browser": "158.0.8127.90",
+  "versions": {
+    "three": "0.160.0",
+    "earcut": "3.0.1",
+    "playwright-core": "1.65.2"
+  },
+  "viewport": [
+    1366,
+    768
+  ],
+  "views": {
+    "riverfront": {
+      "camera": {
+        "position": [
+          -193.03380923787182,
+          1.7618128336931118,
+          938.4794351692241
+        ],
+        "quaternion": [
+          -0.02282786465808179,
+          -0.6484095729141305,
+          -0.019458124975192784,
+          0.7607005295915845
+        ],
+        "fov": 55
+      },
+      "player": [
+        -187.90867553,
+        0,
+        937.65737846
+      ],
+      "heading": -0.15904245001783895,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1803,
+      "textures": 43,
+      "programs": 144,
+      "heapMiB": 440.8,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 356,
+      "seconds": 5.98,
+      "fps": 59.5,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 66.8,
+      "cpuP50Ms": 3.6,
+      "gpuSamples": 39,
+      "gpuP50Ms": 7.52,
+      "drawP50": 471,
+      "trisP50": 1957149
+    },
+    "patang": {
+      "camera": {
+        "position": [
+          -277.51807485175357,
+          0.7759024583775866,
+          1083.1335504921901
+        ],
+        "quaternion": [
+          0.06488311423939366,
+          0.0466857284139385,
+          -0.003038853271202251,
+          0.9967955605939735
+        ],
+        "fov": 55
+      },
+      "player": [
+        -278,
+        0,
+        1078
+      ],
+      "heading": -1.6643995461877346,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1832,
+      "textures": 45,
+      "programs": 145,
+      "heapMiB": 435.4,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 359,
+      "seconds": 5.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.5,
+      "gpuSamples": 40,
+      "gpuP50Ms": 6.97,
+      "drawP50": 395,
+      "trisP50": 2168320
+    },
+    "residential": {
+      "camera": {
+        "position": [
+          -1491.4160987339271,
+          1.9173684558296573,
+          -237.16780253214566
+        ],
+        "quaternion": [
+          -0.04378142480354641,
+          -0.22952033496810134,
+          -0.010335392405432502,
+          0.9722637411433831
+        ],
+        "fov": 55
+      },
+      "player": [
+        -1489.1,
+        0,
+        -241.8
+      ],
+      "heading": -1.1071487177940917,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1879,
+      "textures": 55,
+      "programs": 147,
+      "heapMiB": 457.8,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 360,
+      "seconds": 6,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.5,
+      "gpuSamples": 40,
+      "gpuP50Ms": 6.94,
+      "drawP50": 271,
+      "trisP50": 2224413
+    },
+    "commercial": {
+      "camera": {
+        "position": [
+          -1611.8960825752667,
+          1.7098916802075272,
+          432.8350105669304
+        ],
+        "quaternion": [
+          -0.024562235659686984,
+          -0.18571977378445964,
+          -0.004643961876983768,
+          0.9822847325612529
+        ],
+        "fov": 55
+      },
+      "player": [
+        -1610,
+        0,
+        428
+      ],
+      "heading": -1.197069506829343,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1894,
+      "textures": 57,
+      "programs": 147,
+      "heapMiB": 493.1,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 359,
+      "seconds": 5.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.7,
+      "gpuSamples": 40,
+      "gpuP50Ms": 6.83,
+      "drawP50": 258,
+      "trisP50": 2368575
+    },
+    "old-city": {
+      "camera": {
+        "position": [
+          1394.4477688887416,
+          1.9691337665635062,
+          1307.671911105958
+        ],
+        "quaternion": [
+          -0.04997407221581412,
+          0.014263495451565954,
+          0.0007137696798031009,
+          0.9986484042627396
+        ],
+        "fov": 55
+      },
+      "player": [
+        1394.3,
+        0,
+        1302.5
+      ],
+      "heading": -1.5993599846336584,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 2030,
+      "textures": 99,
+      "programs": 156,
+      "heapMiB": 639.5,
+      "residentChunks": 12,
+      "streamFailures": 0,
+      "frames": 360,
+      "seconds": 6,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 5.8,
+      "gpuSamples": 40,
+      "gpuP50Ms": 7.77,
+      "drawP50": 791,
+      "trisP50": 3562060
+    },
+    "transit": {
+      "camera": {
+        "position": [
+          -487.8710855801038,
+          2.0673684558296577,
+          1268.7590031261486
+        ],
+        "quaternion": [
+          -0.03681677204044211,
+          -0.5740292756651822,
+          -0.025848767679039698,
+          0.8175981636386566
+        ],
+        "fov": 55
+      },
+      "player": [
+        -483,
+        0,
+        1267
+      ],
+      "heading": -0.34653886443394183,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 2042,
+      "textures": 72,
+      "programs": 152,
+      "heapMiB": 684.1,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 359,
+      "seconds": 5.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "cpuP50Ms": 4.2,
+      "gpuSamples": 40,
+      "gpuP50Ms": 7.63,
+      "drawP50": 455,
+      "trisP50": 1888191
+    },
+    "water": {
+      "camera": {
+        "position": [
+          -159.17555342476982,
+          -2.7901083197924725,
+          924.8904602738273
+        ],
+        "quaternion": [
+          0.00807526160450513,
+          0.9460881781015693,
+          0.023657133227330988,
+          -0.3229431675294223
+        ],
+        "fov": 55
+      },
+      "player": [
+        -156,
+        -4.5,
+        929
+      ],
+      "heading": 0.9129077216126865,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 2040,
+      "textures": 72,
+      "programs": 158,
+      "heapMiB": 704.7,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 359,
+      "seconds": 5.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.8,
+      "gpuSamples": 40,
+      "gpuP50Ms": 5.15,
+      "drawP50": 433,
+      "trisP50": 1945755
+    }
+  },
+  "errors": [],
+  "failed": [],
+  "hardware": {
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)",
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "cpuThreads": 15
+  }
+}

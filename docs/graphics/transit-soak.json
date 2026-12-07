@@ -1,0 +1,771 @@
+{
+  "url": "http://127.0.0.1:7820/?hq",
+  "startedUTC": "2026-12-06T13:17:45.741Z",
+  "status": "passed",
+  "windowSeconds": 60,
+  "windows": [
+    {
+      "minute": 1,
+      "camera": {
+        "position": [
+          -688.5612259618483,
+          16.77033140042129,
+          1398.5927439472382
+        ],
+        "quaternion": [
+          -0.03534060950936695,
+          -0.7062230818371107,
+          -0.035340609509366946,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -658.7111010035076,
+        0,
+        1398.5927439472382
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1935,
+      "textures": 87,
+      "programs": 153,
+      "heapMiB": 493.5,
+      "residentChunks": 12,
+      "streamFailures": 0,
+      "frames": 3600,
+      "seconds": 60,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "cpuP50Ms": 4,
+      "gpuSamples": 400,
+      "gpuP50Ms": 9.02,
+      "drawP50": 468,
+      "trisP50": null,
+      "ride": {
+        "seconds": 60.1,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -658.9733630175822,
+          10.712447799630281,
+          1399.669541114626
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 531,
+        "interrupted": false,
+        "pooledActors": 31,
+        "pooledBoneTextures": 27,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 78.66
+    },
+    {
+      "minute": 2,
+      "camera": {
+        "position": [
+          -1324.8015223949735,
+          17.995002499404837,
+          1830.6789186601507
+        ],
+        "quaternion": [
+          -0.03534060950936693,
+          -0.7062230818371107,
+          -0.035340609509366926,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -1294.9513974366328,
+        0,
+        1830.6789186601507
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1913,
+      "textures": 87,
+      "programs": 153,
+      "heapMiB": 485.6,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 4,
+      "gpuSamples": 400,
+      "gpuP50Ms": 8.47,
+      "drawP50": 408,
+      "trisP50": null,
+      "ride": {
+        "seconds": 120.2,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -1294.9513974366328,
+          12,
+          1830.6789186601507
+        ],
+        "dockedAt": "GMRCL_PALDI",
+        "underground": false,
+        "distanceM": 1339,
+        "interrupted": false,
+        "pooledActors": 31,
+        "pooledBoneTextures": 27,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 78.32
+    },
+    {
+      "minute": 3,
+      "camera": {
+        "position": [
+          -2066.006010131458,
+          16.495002499404844,
+          2136.4174971764733
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -2036.1558851731174,
+        0,
+        2136.4174971764733
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1889,
+      "textures": 93,
+      "programs": 153,
+      "heapMiB": 437.8,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.9,
+      "gpuSamples": 400,
+      "gpuP50Ms": 7.47,
+      "drawP50": 325,
+      "trisP50": null,
+      "ride": {
+        "seconds": 180.3,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -2037.5244786029716,
+          10.5,
+          2136.950262145394
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 2143,
+        "interrupted": false,
+        "pooledActors": 34,
+        "pooledBoneTextures": 33,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 78.98
+    },
+    {
+      "minute": 4,
+      "camera": {
+        "position": [
+          -2664.440958699579,
+          17.995002499404837,
+          2376.4900154606953
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -2634.5908337412384,
+        0,
+        2376.4900154606953
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1885,
+      "textures": 93,
+      "programs": 153,
+      "heapMiB": 435.1,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.6,
+      "gpuSamples": 400,
+      "gpuP50Ms": 7.97,
+      "drawP50": 192,
+      "trisP50": 2392567,
+      "ride": {
+        "seconds": 240.4,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -2634.5908337412384,
+          12,
+          2376.4900154606953
+        ],
+        "dockedAt": "GMRCL_SHREYAS",
+        "underground": false,
+        "distanceM": 2786,
+        "interrupted": false,
+        "pooledActors": 34,
+        "pooledBoneTextures": 33,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 78.94
+    },
+    {
+      "minute": 5,
+      "camera": {
+        "position": [
+          -3561.516146025485,
+          16.495002499404844,
+          2732.3603709964045
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -3531.6660210671444,
+        0,
+        2732.3603709964045
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1914,
+      "textures": 95,
+      "programs": 153,
+      "heapMiB": 451.7,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.7,
+      "gpuSamples": 399,
+      "gpuP50Ms": 8.18,
+      "drawP50": 212,
+      "trisP50": 2390507,
+      "ride": {
+        "seconds": 300.4,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -3532.6942441584597,
+          10.5,
+          2732.75374439229
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 3753,
+        "interrupted": false,
+        "pooledActors": 37,
+        "pooledBoneTextures": 35,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 80.55
+    },
+    {
+      "minute": 6,
+      "camera": {
+        "position": [
+          -3963.0618118194534,
+          17.995002499404837,
+          2809.84374751306
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -3933.211686861113,
+        0,
+        2809.84374751306
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1899,
+      "textures": 100,
+      "programs": 153,
+      "heapMiB": 432.7,
+      "residentChunks": 12,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 4,
+      "gpuSamples": 399,
+      "gpuP50Ms": 8.04,
+      "drawP50": 233,
+      "trisP50": 2213865,
+      "ride": {
+        "seconds": 360.5,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -3933.530104688961,
+          12,
+          2809.8800229618023
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 4162,
+        "interrupted": false,
+        "pooledActors": 42,
+        "pooledBoneTextures": 40,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 81.07
+    },
+    {
+      "minute": 7,
+      "camera": {
+        "position": [
+          -4277.246835199674,
+          17.995002499404837,
+          3274.993527749137
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -4247.3967102413335,
+        0,
+        3274.993527749137
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1915,
+      "textures": 103,
+      "programs": 153,
+      "heapMiB": 441.9,
+      "residentChunks": 13,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.9,
+      "gpuSamples": 400,
+      "gpuP50Ms": 6.84,
+      "drawP50": 203,
+      "trisP50": 2328100,
+      "ride": {
+        "seconds": 420.6,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -4247.3967102413335,
+          12,
+          3274.993527749137
+        ],
+        "dockedAt": "GMRCL_JIVRAJ_PARK",
+        "underground": false,
+        "distanceM": 5003,
+        "interrupted": false,
+        "pooledActors": 43,
+        "pooledBoneTextures": 43,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 81.5
+    },
+    {
+      "minute": 8,
+      "camera": {
+        "position": [
+          -4023.7068046673066,
+          14.995002499404846,
+          3864.5583493942913
+        ],
+        "quaternion": [
+          -0.03534060950936722,
+          -0.7062230818371107,
+          -0.03534060950936722,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -3993.856679708966,
+        0,
+        3864.5583493942913
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1922,
+      "textures": 103,
+      "programs": 153,
+      "heapMiB": 458.6,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 3600,
+      "seconds": 60,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.7,
+      "gpuSamples": 400,
+      "gpuP50Ms": 6.83,
+      "drawP50": 174,
+      "trisP50": 2266880,
+      "ride": {
+        "seconds": 480.7,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -3993.4575056966773,
+          9,
+          3865.583771196518
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 5646,
+        "interrupted": false,
+        "pooledActors": 43,
+        "pooledBoneTextures": 43,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 81.46
+    },
+    {
+      "minute": 9,
+      "camera": {
+        "position": [
+          -3892.3429467068854,
+          17.995002499404837,
+          4166.512419181061
+        ],
+        "quaternion": [
+          -0.035340609509367196,
+          -0.7062230818371107,
+          -0.035340609509367196,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -3862.492821748545,
+        0,
+        4166.512419181061
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1931,
+      "textures": 104,
+      "programs": 153,
+      "heapMiB": 442.2,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 3599,
+      "seconds": 59.98,
+      "fps": 60,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "cpuP50Ms": 3.7,
+      "gpuSamples": 400,
+      "gpuP50Ms": 8.35,
+      "drawP50": 194,
+      "trisP50": 2335244,
+      "ride": {
+        "seconds": 540.8,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -3862.360842157378,
+          12,
+          4166.8043740297335
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 5974,
+        "interrupted": false,
+        "pooledActors": 44,
+        "pooledBoneTextures": 44,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 81.89
+    },
+    {
+      "minute": 10,
+      "camera": {
+        "position": [
+          -3838.7219463853053,
+          17.99500249940484,
+          4295.906703581202
+        ],
+        "quaternion": [
+          -0.03534060950936722,
+          -0.7062230818371107,
+          -0.03534060950936722,
+          0.7062230818371108
+        ],
+        "fov": 55
+      },
+      "player": [
+        -3808.8718214269647,
+        0,
+        4295.906703581202
+      ],
+      "heading": 0,
+      "pixelRatio": 1,
+      "buffer": [
+        1366,
+        768
+      ],
+      "geometries": 1929,
+      "textures": 104,
+      "programs": 153,
+      "heapMiB": 446.6,
+      "residentChunks": 14,
+      "streamFailures": 0,
+      "frames": 3596,
+      "seconds": 60,
+      "fps": 59.9,
+      "medianMs": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 83.4,
+      "cpuP50Ms": 3.7,
+      "gpuSamples": 399,
+      "gpuP50Ms": 7.3,
+      "drawP50": 203,
+      "trisP50": 2172021,
+      "ride": {
+        "seconds": 600.9,
+        "mode": "walk",
+        "kind": "metro",
+        "phase": "ride",
+        "train": 4,
+        "pose": [
+          -3809.0370563517445,
+          12,
+          4295.541183905454
+        ],
+        "dockedAt": null,
+        "underground": false,
+        "distanceM": 6227,
+        "interrupted": false,
+        "pooledActors": 44,
+        "pooledBoneTextures": 44,
+        "contextLost": false
+      },
+      "postGcHeapMiB": 81.95
+    }
+  ],
+  "browser": "158.0.8127.90",
+  "errors": [],
+  "failed": [],
+  "context": {
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "platform": "MacIntel",
+    "cpuThreads": 15,
+    "viewport": [
+      1366,
+      768
+    ],
+    "dpr": 1,
+    "graphics": {
+      "preset": "High",
+      "tier": "High",
+      "resolution": 2,
+      "shadows": 2,
+      "shadowDistance": 2,
+      "texture": 2,
+      "vegetation": 2,
+      "buildings": 2,
+      "view": 2,
+      "water": 2,
+      "reflections": 2,
+      "aa": 1,
+      "ao": 1,
+      "post": 1,
+      "adaptive": 1
+    },
+    "timeOfDay": {
+      "bear": 151,
+      "elev": 52,
+      "sun": "#fff0da",
+      "si": 2.8,
+      "sky": "#c9dff5",
+      "gnd": "#b4a297",
+      "hi": 1.04,
+      "bg": "#c6d7de",
+      "night": 0,
+      "exp": 1.02
+    }
+  },
+  "origin": {
+    "id": "GMRCL_GANDHIGRAM",
+    "name": "Gandhigram",
+    "x": -631.7,
+    "z": 870.1
+  },
+  "initialPostGcHeapMiB": 69.84,
+  "stationVisits": [
+    {
+      "id": "GMRCL_GANDHIGRAM",
+      "name": "Gandhigram",
+      "seconds": 0,
+      "pose": [
+        -629.32,
+        12,
+        870.29
+      ]
+    },
+    {
+      "id": "GMRCL_PALDI",
+      "name": "Paldi",
+      "seconds": 108,
+      "pose": [
+        -1294.95,
+        12,
+        1830.68
+      ]
+    },
+    {
+      "id": "GMRCL_SHREYAS",
+      "name": "Shreyas",
+      "seconds": 221,
+      "pose": [
+        -2634.59,
+        12,
+        2376.49
+      ]
+    },
+    {
+      "id": "GMRCL_RAJIV_NAGAR",
+      "name": "Rajiv Nagar",
+      "seconds": 330,
+      "pose": [
+        -3913.02,
+        12,
+        2807.67
+      ]
+    },
+    {
+      "id": "GMRCL_JIVRAJ_PARK",
+      "name": "Jivraj Park",
+      "seconds": 416,
+      "pose": [
+        -4247.4,
+        12,
+        3274.99
+      ]
+    },
+    {
+      "id": "GMRCL_APMC",
+      "name": "APMC",
+      "seconds": 506,
+      "pose": [
+        -3876.59,
+        12,
+        4135.55
+      ]
+    }
+  ],
+  "finishedUTC": "2026-12-06T13:27:54.334Z"
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gameplay comparisons · Ahmedabad Asset Studio</title>
+<link rel="icon" href="/game/icon-192.png">
+<link rel="stylesheet" href="/studio/preview/studio.css">
+<style>
+.comparison { max-width: 1440px; margin: 0 auto; padding-bottom: 30px; }
+.compare-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 18px 0; }
+.compare-bar label { display: grid; gap: 5px; }
+.compare-bar select { min-width: 190px; }
+.play-stage { display: block; width: 100%; height: clamp(380px, 70vh, 900px); border: 1px solid #d4d9d2; border-radius: 14px; background: #17201c; }
+.compare-note { color: #51645b; }
+.compare-links { display: flex; flex-wrap: wrap; gap: 15px; margin: 18px 0; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <a class="wordmark" href="/studio/">Ahmedabad <span>Asset Studio</span></a>
+  <nav aria-label="Studio">
+    <a href="/studio/">Asset preview</a>
+    <a href="/studio/street/">Street editor</a>
+    <a href="/studio/compare.html" aria-current="page">Gameplay comparisons</a>
+  </nav>
+</header>
+<main class="comparison">
+  <div class="intro"><div><p class="overline">GTA AHMEDABAD</p><h1>Gameplay comparisons</h1></div></div>
+  <div class="compare-bar">
+    <label>Street
+      <select id="district" disabled>
+        <option value="kalupur-lane">Kalupur · timber and lime</option>
+        <option value="bopal-court">Bopal · shared forecourt</option>
+      </select>
+    </label>
+    <button id="toggle" type="button" aria-pressed="true" disabled>Showing proposal</button>
+    <button id="reset" type="button" disabled>Return to matched start</button>
+    <button id="focus" type="button">Focus game controls</button>
+  </div>
+  <p class="compare-note" id="compare-status" role="status">Loading the playable street…</p>
+  <iframe class="play-stage" id="game" src="/game/?street" title="Playable street comparison" tabindex="0"></iframe>
+  <div class="compare-links">
+    <a href="/game/?character=female">Play the new character</a>
+    <a href="/baseline/">Play the archived Phase 1.4 build</a>
+    <a href="http://127.0.0.1:7822/phase14/comparison.html">Phase 1.4 capture gallery</a>
+  </div>
+</main>
+<script type="module" src="/studio/preview/compare.js"></script>
+</body>
+</html>

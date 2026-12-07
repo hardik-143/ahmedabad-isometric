@@ -3,3 +3,11 @@ Walk-mode people by Quaternius (https://quaternius.com), CC0 1.0 Universal (publ
 - people/woman, woman2: Animated Women Pack.
 Combat clips removed, keyframes resampled, meshes quantized and meshopt-compressed (tools/build_people.mjs).
 Colours, the saree / kurta skirt and the clip speeds are set in the app (public/app.js).
+
+Phase 1.4 player and resident render meshes incorporate MakeHuman Community
+hm08 base data, authored anatomy, eyelid targets, system hair/eyes, clothing
+and shoes under CC0. The asset pack credits Data Collection AB, Joel Palmius,
+Jonas Hauquier and MakeHuman contributors. The retained rig and animation
+clips use the original Mixamo terms. The inherited optional kurta panel and
+separate satchel keep their existing project and source credits.
+See docs/graphics/phase14/character-production.md for source, build and fit.

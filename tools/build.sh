@@ -23,5 +23,8 @@ echo "== industry";   $PY p_industry.py
 echo "== weather";    $PY p_weather.py
 echo "== pack";       $PY pack.py
 cd "$ROOT"
-cp index.html app.js "$AMD_SITE/"
+# Keep the freshly generated data and copy the complete runtime, including graphics modules and GLBs.
+for asset in "$ROOT"/public/*; do
+  if [[ "$(basename "$asset")" != data ]]; then cp -R "$asset" "$AMD_SITE/"; fi
+done
 du -sh "$AMD_SITE" && ls -la "$AMD_SITE/data"

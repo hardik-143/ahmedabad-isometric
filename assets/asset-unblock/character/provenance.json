@@ -1,0 +1,108 @@
+{
+  "id": "female-studio",
+  "status": "admitted to local preview",
+  "license": "CC0-1.0 for graphical input assets. The pre-existing Adobe Mixamo rig and motion retain their terms.",
+  "upstream": {
+    "makehumanCommit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+    "systemPack": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+    "systemPackSha256": "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+    "license": "https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md",
+    "packRegister": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+    "credits": [
+      "Data Collection AB",
+      "Joel Palmius",
+      "Jonas Hauquier",
+      "MakeHuman Community contributors"
+    ]
+  },
+  "packInputs": [
+    {
+      "path": "skins/young_asian_female/young_lightskinned_female_diffuse3.png",
+      "purpose": "Skin diffuse",
+      "maximumShippedPixels": 1536,
+      "sha256": "1d82f782b7d2da732229633bd2d14754d873fff53cdb1d088977bcf67ae19dde"
+    },
+    {
+      "path": "clothes/female_casualsuit01/female_casualsuit01.obj",
+      "purpose": "Blouse and trouser source, fitted and UV color reworked",
+      "maximumShippedPixels": null,
+      "sha256": "b6cfaf08b291fe10ea312d37e98d5e328eced5828bdb6f96ecac6bf4ababe652"
+    },
+    {
+      "path": "clothes/female_casualsuit01/female_casualsuit01_diffuse.png",
+      "purpose": "Denim and base garment atlas, original unbranded blouse pattern",
+      "maximumShippedPixels": 1024,
+      "sha256": "414d46afa55fba09ad0913484d57df2ba6b597dc8193595a13a12436137dc21b"
+    },
+    {
+      "path": "clothes/female_casualsuit01/female_casualsuit01_normal.png",
+      "purpose": "Blouse and trouser normal atlas, resampled with woven detail",
+      "maximumShippedPixels": 768,
+      "sha256": "7bff7afbbc3f068e06f69abcddc8c2c9ce667ec181e0f2a918f8af78eba12610"
+    },
+    {
+      "path": "hair/braid01/braid01.obj",
+      "purpose": "Braid, reshaped away from the eyes, decimated with scalp and neck weights",
+      "maximumShippedPixels": null,
+      "sha256": "ad0b449c80244452bc8d437f5d59c25ec2ac17b2eb35e1ae2d9531fc00b73b0a"
+    },
+    {
+      "path": "hair/braid01/braid01_diffuse.png",
+      "purpose": "Hair alpha",
+      "maximumShippedPixels": 512,
+      "sha256": "24c0d2a639f04704734c3e38af97d110777c1b203e5a10c66a5c89563643a018"
+    },
+    {
+      "path": "eyes/high-poly/high-poly.obj",
+      "purpose": "Separate eyeball geometry with fitted iris UVs",
+      "maximumShippedPixels": null,
+      "sha256": "da2493215b708a344c33dc72f2a9a5b8fa985dcc5a70ad3b208995cf871da8e1"
+    },
+    {
+      "path": "eyes/materials/brown_eye.png",
+      "purpose": "Brown iris and sclera",
+      "maximumShippedPixels": 256,
+      "sha256": "4659691c7295ad6206c78b003e5fd0e5f91dcd53032fa914a229bb48cabe424b"
+    },
+    {
+      "path": "clothes/shoes04/shoes04.obj",
+      "purpose": "Walking shoe, reweighted to toe hinge",
+      "maximumShippedPixels": null,
+      "sha256": "eac355a842a8eb8ae2f09fac8dd18a877a24ef2521ed2d6bf38559b42ce4b49a"
+    },
+    {
+      "path": "clothes/shoes04/shoes04_diffuse.png",
+      "purpose": "Footwear diffuse",
+      "maximumShippedPixels": 512,
+      "sha256": "dc3d3c294ba5bf4a47a7840172154ce7ab587ff0737ace0712c4cc310089c232"
+    }
+  ],
+  "template": {
+    "file": "public/models/people/ch21.glb",
+    "sha256": "3ea13f205bd0987c853c3a8bd82e3a6b22cb7f2f13292d4679ff9d4cc0033cdd",
+    "use": "Names, joints, hierarchy and inverse bind matrices only",
+    "terms": "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html"
+  },
+  "exports": {
+    "female-studio.glb": {
+      "bytes": 1566500,
+      "sha256": "31fddcede3bb5f3a79b830071e1a0781440fa16c487b423b3f33f5f75e809974"
+    },
+    "female-studio.blend": {
+      "bytes": 2150719,
+      "sha256": "3d7cd00c408052c0072103aaf7a35ba0e26aac4edfc2044f87679e4f5e1378c5"
+    }
+  },
+  "geometry": {
+    "triangles": 30028,
+    "visibleMeshes": 6,
+    "skins": 1,
+    "joints": 65,
+    "maximumInfluences": 4,
+    "morphTargets": [
+      "Blink"
+    ],
+    "codec": "EXT_meshopt_compression"
+  },
+  "locallyReviewedWith": "http://127.0.0.1:7845/game/?character=female"
+}

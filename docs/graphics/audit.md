@@ -1,0 +1,28 @@
+# Graphics audit and implementation order
+
+The six street-level reference images in [captures](captures/) were taken from commit `c02c8f7` before production edits. Coordinates, player facing and camera pitch are in [views.json](../../tools/graphics-qa/views.json). Noon is the comparison time. The stock spawn is at the I Love Amdavad garden across from the Patang Hotel.
+
+| System | Finding in the running game and source | Priority |
+| --- | --- | --- |
+| Rendering | The static page pins Three.js r160. It already uses linear lighting, ACES, sRGB display output and native MSAA. Most surfaces are Lambert. The composer and bloom targets are allocated even for daylight and for the mobile direct-render path. | Establish settings and allocate optional targets on demand. |
+| Lighting | A constant background color meets linear fog. Sun bearing is derived from the view on entering walk mode. The walk shadow projection covers ground to 140 m above the city and adds margin around the player. Small objects lose resolution and shadows detach from shoes. | Use geographic sun bearings, sky radiance, camera-aware shadows and local contact darkening. |
+| Sabarmati | The surveyed channel, two promenade levels, bridges, lamps, carts and stepped banks already exist. The spawning player sees rectangular blocks wrapped in flower/grass pictures, a strip of turquoise water and almost no detail on the skyline. | Replace the planting, give the water a view-dependent response and detail the foreground structures. |
+| Vegetation | Several named species share a faceted icosahedral canopy. Near and distant trees differ primarily in count. | Build shared branched models and a cheaper representation of each species at distance. |
+| City | The source inventory covers 245,225 buildings (245,199 packed footprints and 26 separate construction sites), 535,022 cell houses, 453,798 roof props and 73,511 road segments. Pol-house generation already has historically informed timber fronts and otlas. Many modern facades repeat one fenestration pattern, with little connection between exterior finish and use. Street dress can cache a cell before its chunk arrives. | Use contextual facade families, deterministic physical modules, atlases and stream-aware dressing. |
+| Streets | Existing road ribbons already follow OSM. Junction masking, flyovers, stop lines, Janmarg platforms, carriageway markings and barriers have gameplay dependencies. Pavements and road surfaces read as smooth bands. | Work in the existing road coordinate frame and improve material scale, edges, joints and repairs. |
+| People | Eight textured Mixamo bodies and six Quaternius bodies are available with local garment geometry. Recoloring replaces imported materials with Lambert. Clips are retargeted offline. Locomotion already has speed matching, stride phase and hysteresis. Per-avatar materials include resources outside the original disposal loop. | Keep skeletons/controls and improve surface response, grounding, transitions and disposal. |
+| Transport | The Blender bus, auto and scooter have separate wheels, mirrors, lights and molded panels. The runtime merges meshes for draw efficiency but keeps only diffuse color and a lamp/paint flag. Metro cars rely on local-space window bands. | Preserve wheel and train animation, carry authored roughness/metalness into the batch, and improve close-up trim. |
+| Streaming | Four concurrent chunk reads feed a nearest-first meshing queue. The 1 km layout and separate collision representations are appropriate. Static instances have a view-dependent compaction system. Geometry and texture counts include city-wide infrastructure even when visiting one place. | Retain the data contract, profile upload/eviction, bound near detail and measure traversal. |
+| Camera | Camera collision checks wall segments, ceilings and ground. It interpolates pitch/range but horizontal lag was deliberately removed to prevent visible jitter. | Keep immediate inward collision response and refine the follow/release damping. |
+| Delivery | Production serves public/ directly. Full GIS regeneration runs Python processing and packing. Its last copy command points at root-level files absent from this checkout. The Blender pipeline welds, quantizes and applies Meshopt. | Ship original local graphics assets, repair static-output assembly, preserve compressed city data. |
+
+## Validation gates
+
+1. Capture and benchmark the stock game. Validate afternoon sky, the night output pass, color handling and device settings on the pinned renderer.
+2. Inspect the riverfront at eye level, including the actual spawn, promenade and distant shore. Preserve stair, garden and river collision data.
+3. Apply city and street materials to the streaming path. Revisit residential and commercial streets and the Old City after crossing chunk boundaries.
+4. Exercise a dressed character, animation changes, scooter, auto, BRTS and metro. Keep all movement and route logic on the existing simulation.
+5. Inspect camera clearance, time transitions and the direct/post-processed render paths.
+6. Repeat the camera fixtures and frame timing. Check hardware, GPU timing availability, display/render size, draws, triangles and resource residency. Report which gameplay and hardware cases were exercised.
+
+[Raw baseline measurements](measurements-before.json) include per-view sample length and hardware-renderer counters. Sources for implementation compatibility are the [r160 renderer](https://github.com/mrdoob/three.js/blob/r160/src/renderers/WebGLRenderer.js), [OutputPass](https://github.com/mrdoob/three.js/blob/r160/examples/jsm/postprocessing/OutputPass.js) and [PMREMGenerator](https://github.com/mrdoob/three.js/blob/r160/src/extras/PMREMGenerator.js).

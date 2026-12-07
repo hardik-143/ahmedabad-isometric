@@ -1,0 +1,10 @@
+[
+  {"id":"kalupur-lane","name":"Kalupur · unnamed historic lane","x":1694.4,"z":1001.15,"face":[1660.77,1006.13],"pitch":0.075,"roadIndex":66330},
+  {"id":"jivraj-panchvati","name":"Jivraj Park · Panchvati Road","x":-4110.9,"z":2999.1,"face":[-4083.82,2978.53],"pitch":0.075,"roadIndex":66765},
+  {"id":"maninagar-local","name":"Maninagar · Swami Vivekananda Road","x":2980.35,"z":3826.4,"face":[2964.83,3796.15],"pitch":0.075,"roadIndex":67540},
+  {"id":"ranip-local","name":"Ranip · residential side road","x":-659,"z":-4983.9,"face":[-659.18,-5017.9],"pitch":0.075,"roadIndex":67847},
+  {"id":"danilimda-local","name":"Danilimda · side street","x":677,"z":4163.95,"face":[678.16,4129.97],"pitch":0.075,"roadIndex":65575},
+  {"id":"ellisbridge-local","name":"Ellisbridge · mixed-use side road","x":-1922.7,"z":1445.75,"face":[-1888.71,1445],"pitch":0.075,"roadIndex":13062},
+  {"id":"bopal-south-local","name":"Bopal · south residential road","x":-11827.2,"z":1156.35,"face":[-11858.28,1142.56],"pitch":0.075,"roadIndex":12016},
+  {"id":"chandkheda-north-local","name":"Chandkheda · north residential road","x":1705.3,"z":-10007.2,"face":[1716.92,-9975.25],"pitch":0.075,"roadIndex":35481}
+]

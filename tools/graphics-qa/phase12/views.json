@@ -1,0 +1,401 @@
+[
+  {
+    "id": "riverfront",
+    "name": "Sabarmati Riverfront · I Love Amdavad",
+    "x": -187.90867553,
+    "z": 937.65737846,
+    "face": [
+      -167.5414104,
+      934.3905277
+    ],
+    "pitch": 0.06
+  },
+  {
+    "id": "patang",
+    "name": "Patang Hotel from the south",
+    "x": -278,
+    "z": 1078,
+    "face": [
+      -289.5,
+      955.5
+    ],
+    "pitch": -0.13
+  },
+  {
+    "id": "residential",
+    "name": "Swastik Society Road",
+    "x": -1489.1,
+    "z": -241.8,
+    "face": [
+      -1462,
+      -296
+    ],
+    "pitch": 0.09
+  },
+  {
+    "id": "commercial",
+    "name": "Chimanlal Girdharlal Road",
+    "x": -1610,
+    "z": 428,
+    "face": [
+      -1590,
+      377
+    ],
+    "pitch": 0.05
+  },
+  {
+    "id": "old-city",
+    "name": "Manek Chowk",
+    "x": 1394.3,
+    "z": 1302.5,
+    "face": [
+      1393.6,
+      1278
+    ],
+    "pitch": 0.1
+  },
+  {
+    "id": "transit",
+    "name": "Janmarg · M J Library",
+    "x": -483,
+    "z": 1267,
+    "face": [
+      -447,
+      1254
+    ],
+    "pitch": 0.09,
+    "mode": "scooter"
+  },
+  {
+    "id": "water",
+    "name": "Sabarmati lower promenade toward Ellis Bridge",
+    "x": -156,
+    "z": 929,
+    "face": [
+      -122,
+      973
+    ],
+    "pitch": 0.05
+  },
+  {
+    "id": "ghatlodiya",
+    "name": "Ghatlodiya · Gota Road",
+    "x": -1928.42,
+    "z": -4511.43,
+    "face": [
+      -1946.67,
+      -4547.91
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Gota Road"
+  },
+  {
+    "id": "navrangpura",
+    "name": "Navrangpura · St. Xavier's College Road",
+    "x": -2341.71,
+    "z": 193.56,
+    "face": [
+      -2300.92,
+      193.62
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "St. Xavier's College Road"
+  },
+  {
+    "id": "naranpura",
+    "name": "Naranpura · 132 Ft. Ring Road",
+    "x": -2464.25,
+    "z": -2781.07,
+    "face": [
+      -2495.76,
+      -2755.16
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "132 Ft. Ring Road"
+  },
+  {
+    "id": "satellite",
+    "name": "Satellite · Ramdevnagar road",
+    "x": -6418.14,
+    "z": 1482.27,
+    "face": [
+      -6410.02,
+      1522.25
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Ramdevnagar road"
+  },
+  {
+    "id": "vastrapur",
+    "name": "Vastrapur · Ahmedabad one mall street",
+    "x": -4716.59,
+    "z": -509.82,
+    "face": [
+      -4678.18,
+      -496.09
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Ahmedabad one mall street"
+  },
+  {
+    "id": "sg",
+    "name": "SG Highway · Service road - Sarkhej Gandhinagar Highway",
+    "x": -6798.69,
+    "z": 614.58,
+    "face": [
+      -6779.34,
+      578.67
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Service road - Sarkhej Gandhinagar Highway"
+  },
+  {
+    "id": "paldi",
+    "name": "Paldi · Ashram Road",
+    "x": -1265.99,
+    "z": 2742.94,
+    "face": [
+      -1241.89,
+      2710.03
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Ashram Road"
+  },
+  {
+    "id": "ellis",
+    "name": "Ellis Bridge · Swami Vivekananda Road",
+    "x": 73.85,
+    "z": 1412.71,
+    "face": [
+      34.57,
+      1401.71
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Swami Vivekananda Road",
+    "deck": true
+  },
+  {
+    "id": "ashram",
+    "name": "Ashram Road · Ashram Road",
+    "x": -609.7,
+    "z": -19.56,
+    "face": [
+      -604.56,
+      20.91
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Ashram Road"
+  },
+  {
+    "id": "kalupur",
+    "name": "Kalupur · Station Road",
+    "x": 2589.43,
+    "z": 1077.5,
+    "face": [
+      2592.85,
+      1035.64
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Station Road"
+  },
+  {
+    "id": "maninagar",
+    "name": "Maninagar · Lala Lajpat Rai Marg",
+    "x": 2996.97,
+    "z": 4188.95,
+    "face": [
+      3034.28,
+      4205.45
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Lala Lajpat Rai Marg"
+  },
+  {
+    "id": "chandkheda",
+    "name": "Chandkheda · residential lane",
+    "x": 1892.56,
+    "z": -9103.23,
+    "face": [
+      1882.18,
+      -9143.92
+    ],
+    "pitch": 0.075,
+    "source": "Unnamed surveyed road in Chandkheda ward",
+    "road": ""
+  },
+  {
+    "id": "thaltej",
+    "name": "Thaltej · Thaltej Road",
+    "x": -9546.74,
+    "z": -1957.01,
+    "face": [
+      -9511.45,
+      -1936.55
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Thaltej Road"
+  },
+  {
+    "id": "bopal",
+    "name": "Bopal · Bopal-Ghuma road",
+    "x": -12486.52,
+    "z": 522.76,
+    "face": [
+      -12445.73,
+      523.02
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Bopal-Ghuma road"
+  },
+  {
+    "id": "vatva",
+    "name": "Vatva GIDC · Vatva-1 Road",
+    "x": 5764.61,
+    "z": 6674.22,
+    "face": [
+      5726.69,
+      6689.24
+    ],
+    "pitch": 0.075,
+    "source": "OSM road label",
+    "road": "Vatva-1 Road"
+  },
+  {
+    "id": "bhadra",
+    "name": "Bhadra · Relief Road approach",
+    "x": 684.11,
+    "z": 1122.82,
+    "face": [
+      723.97,
+      1126.15
+    ],
+    "pitch": 0.075
+  },
+  {
+    "id": "laldarwaja",
+    "name": "Lal Darwaja · Sidi Saiyyed approach",
+    "x": 593,
+    "z": 934,
+    "face": [
+      615,
+      912
+    ],
+    "pitch": 0.06
+  },
+  {
+    "id": "motera",
+    "name": "Motera · stadium field",
+    "x": 2255,
+    "z": -6313,
+    "face": [
+      2302,
+      -6327
+    ],
+    "pitch": 0.09
+  },
+  {
+    "id": "hero",
+    "name": "Player, street-level orbit",
+    "x": -1610,
+    "z": 428,
+    "face": [
+      -1590,
+      377
+    ],
+    "pitch": 0.03,
+    "orbit": 3.04,
+    "distance": 1.65,
+    "mode": "walk"
+  },
+  {
+    "id": "auto",
+    "name": "Auto-rickshaw, side entry",
+    "x": -483,
+    "z": 1267,
+    "face": [
+      -447,
+      1254
+    ],
+    "pitch": 0.16,
+    "mode": "auto",
+    "orbit": 2.12,
+    "distance": 4.4
+  },
+  {
+    "id": "shop-detail",
+    "name": "Residential shop and pavement",
+    "x": -1489.1,
+    "z": -241.8,
+    "face": [
+      -1462,
+      -296
+    ],
+    "pitch": 0.09,
+    "orbit": 0.72,
+    "distance": 3.6,
+    "mode": "walk"
+  },
+  {
+    "id": "gurukul",
+    "name": "Gurukul Road · elevated metro station",
+    "x": -4091,
+    "z": -1209,
+    "face": [
+      -4108,
+      -1217
+    ],
+    "pitch": -0.05
+  },
+  {
+    "id": "market-people",
+    "name": "Manek Chowk · dining and vendors",
+    "x": 1393,
+    "z": 1284,
+    "face": [
+      1401,
+      1279
+    ],
+    "pitch": 0.09,
+    "orbit": 0.015,
+    "distance": 2.25
+  },
+  {
+    "id": "garden-detail",
+    "name": "Riverfront · planting beds",
+    "x": -184.5,
+    "z": 938.5,
+    "face": [
+      -178,
+      933.5
+    ],
+    "pitch": 0.21,
+    "orbit": 0.02,
+    "distance": 2.7
+  },
+  {
+    "id": "surface-detail",
+    "name": "Paldi · carriageway and curb",
+    "x": -1265.99,
+    "z": 2742.94,
+    "face": [
+      -1241.89,
+      2710.03
+    ],
+    "pitch": 0.41,
+    "orbit": 0.16,
+    "distance": 2.2
+  }
+]
