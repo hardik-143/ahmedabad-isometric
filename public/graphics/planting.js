@@ -66,41 +66,57 @@ class PlantGeometry {
   }
 }
 
-function treeForm(species) {
-  const g = new PlantGeometry(), r = seedStream(993 + 89 * species);
+// A scaffold of tapering limbs carries sprays at the terminal twigs. Each form
+// is built once. The three growth habits share bark, leaf art and wind uniforms.
+const treeNames = ['neem', 'banyan', 'peepal', 'gulmohar', 'palm', 'ashoka'];
+const habits = [
+  // spread, live crown base, vertical rise, terminal spray width
+  [2.15, 1.85, 3.7, 2.05], [3.1, 1.55, 3.2, 2.25], [2.35, 2.05, 4.1, 2.0],
+  [3.35, 1.9, 2.5, 2.28], [2.15, 5.5, 1.1, 1.15], [1.02, .95, 5.3, 1.25],
+];
+function treeForm(species, habit) {
+  const g = new PlantGeometry(), r = seedStream(9681 + species * 283 + habit * 1117);
+  const [span, base, rise, spray] = habits[species];
   const v = (x,y,z) => new THREE.Vector3(x,y,z);
-  const isPalm = species === 4;
-  const fork = v(.1, isPalm ? 5.75 : 2.35 + r() * .4, -.12);
-  const trunkWidth = [.23,.34,.26,.24,.23][species];
-  const mid = v(-.07, fork.y * .48, .08);
-  g.branch(v(0,0,0), mid, trunkWidth * 1.19, trunkWidth*.82, 7);
-  g.branch(mid, fork, trunkWidth*.82, trunkWidth*.57, 7);
-  if (isPalm) {
-    for (let i=0; i<15; i++) {
-      const a = i*2.399, radius=1.9+.7*r(), dx=Math.cos(a), dz=Math.sin(a);
-      // The card's long axis runs radially out of the crown. The dip varies round the whorl.
-      g.card(fork.x+dx*radius*.5, fork.y-.19+r()*.4, fork.z+dz*radius*.5, radius*2, 1.12, a, .28, 4, 1, -1.4);
+  const lean = (habit - 1) * .53 + .12, thick = [.20,.31,.22,.21,.20,.14][species];
+  const fork = v(lean*.35, base*(.87+.22*r()), .13*r()-.07);
+  const knee = v(-lean*.2, fork.y*.44, .1);
+  g.branch(v(0,0,0),knee,thick*1.3,thick*.92,8);
+  g.branch(knee,fork,thick*.92,thick*.69,7);
+  if (species===4) {
+    for (let i=0;i<14;i++) {
+      const a=i*2.4+r()*.35, reach=span*(.72+r()*.51);
+      g.card(fork.x+Math.cos(a)*reach*.51, fork.y+r()*.4, fork.z+Math.sin(a)*reach*.51,
+        reach*1.9,1.05,a,.23,4,1,-.55-r()*.95);
     }
-  } else {
-    const span = [2.35,2.7,2.12,2.93][species];
-    for (let i=0; i<8; i++) {
-      const a = i*2.399 + r()*.52;
-      const dx=Math.cos(a), dz=Math.sin(a), radius=span*(.55+.45*r());
-      const high = (i%3===0 ? .95 : 0) + r()*.55;
-      const joint = v(dx*radius*.46, fork.y+.9+high, dz*radius*.46);
-      const tip = v(dx*radius, fork.y+1.8+high, dz*radius);
-      g.branch(fork, joint, trunkWidth*.60, .082, 5);
-      g.branch(joint, tip, .087, .033, 5);
-      const w = [3.15,3.35,2.8,3.35][species] * (.89 + r()*.23);
-      for (let j=0; j<3; j++) {
-        g.card(tip.x,tip.y-.85,tip.z,w,2.35+r()*.34,a+j*Math.PI/3,r()*.52-.26,species,1);
+    return g.finish();
+  }
+  const layers=species===5?10:7+habit;
+  for(let i=0;i<layers;i++) {
+    const t=i/(layers-1), a=i*2.399+r()*.43, dx=Math.cos(a), dz=Math.sin(a);
+    const s=span*(.80+.34*r())*(1-.59*t)*(1+.16*dx*(habit-1));
+    const origin=v(fork.x+lean*t,fork.y+rise*t*.77,fork.z+.17*t);
+    if(i===0) g.branch(fork,v(fork.x+lean,fork.y+rise*.82,fork.z+.17),thick*.68,.032,6);
+    const elbow=v(origin.x+dx*s*.43,origin.y+(.37+.49*r()),origin.z+dz*s*.43);
+    const shoulder=v(origin.x+dx*s,origin.y+rise*(.23+.13*r()),origin.z+dz*s);
+    g.branch(origin,elbow,thick*(.48-.18*t),.057,5);
+    g.branch(elbow,shoulder,.062,.028,5);
+    for(const sign of [-1,1]) {
+      const fan=a+sign*(.41+r()*.58), forkLength=spray*(.26+r()*.22);
+      const tip=v(shoulder.x+Math.cos(fan)*forkLength, shoulder.y+.18+r()*.68,shoulder.z+Math.sin(fan)*forkLength);
+      g.branch(shoulder,tip,.034,.011,4);
+      const w=spray*(.9+.33*r()), h=w*(species===5?1.36:species===3?.70:.95);
+      if(sign<0 && i%2===0) {
+        g.card(elbow.x*.44+tip.x*.56,shoulder.y-h*.29,elbow.z*.44+tip.z*.56,w*.86,h*.91,fan+.62,.21,species===5?2:species,1);
       }
-      if (species===1 && i%2===0) {
-        g.branch(v(tip.x-.18,1.05+r(),tip.z+.09),tip,.019,.028,4);
-      }
+      g.card(tip.x,tip.y-h*.24,tip.z,w,h,fan,r()*.46,species===5?2:species,1,sign*w*.12);
+      g.card(tip.x,tip.y-h*.16,tip.z,w*.91,h*.94,fan+1.47,-.22,species===5?2:species,1);
     }
-    g.card(.06,fork.y+2.45,-.1,3.1,2.62,0,.32,species,1);
-    g.card(.06,fork.y+2.45,-.1,3.1,2.62,1.57,-.22,species,1);
+    if(species===1 && i<3) {
+      const toe=v(shoulder.x*.91,.02,shoulder.z*.91);
+      g.branch(toe,shoulder,.048,.032,5);
+      g.branch(v(shoulder.x*.79,shoulder.y*.38,shoulder.z*.83),shoulder,.017,.022,4);
+    }
   }
   return g.finish();
 }
@@ -128,7 +144,7 @@ function plantMaterial(atlas, clock, near, mode) {
       '#include <common>\nuniform float plantTime; uniform vec3 plantNear;');
     if (dist) {
       sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-        vMapUv.x += floor(instanceColor.r + .5) * .125;`)
+        vMapUv.x += floor(instanceColor.r + .5) * .125; vMapUv.y -= floor(instanceColor.b + .5) * .75;`)
         .replace('#include <color_vertex>', '#include <color_vertex>\nvColor = vec3(instanceColor.g);');
     }
     sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -155,7 +171,7 @@ export function createPlantLibrary(tier, anisotropy, clock, renderer) {
   const distant = new PlantGeometry();
   distant.card(0,0,0,8.5,7.95,0,0,0,0);
   distant.card(0,0,0,8.5,7.95,Math.PI*.5,0,0,0);
-  const forms = Array.from({length:5}, (_,i)=>treeForm(i));
+  const forms = Array.from({length:treeNames.length*3}, (_,i)=>treeForm(i%treeNames.length, Math.floor(i/treeNames.length)));
   const beds = Array.from({length:7}, (_,i)=>bouquet(i,tier>1));
   const radius = [32,55,76,96][tier];
   const ranges = [300,460,650,820];
@@ -167,24 +183,25 @@ export function createPlantLibrary(tier, anisotropy, clock, renderer) {
     lastX=x; lastZ=z; lastStamp=stamp;
     // One compact near batch per species across chunk seams. All live collider trees in
     // range are included, even when the distant instance count has been reduced.
-    const rows=[[],[],[],[],[]];
+    const rows=forms.map(()=>[]);
     for (const ch of chunks) {
       if (!ch.treeTypes || !ch.trees?.[0]?.visible || Math.abs(ch.ox-x)>500+radius || Math.abs(ch.oz-z)>500+radius) continue;
       const data=ch.tcol;
       for (let i=0; i<ch.treeTypes.length; i++) {
         const o=i*4, dx=data[o]-x, dz=data[o+1]-z;
         if (data[o+3]===0 || dx*dx+dz*dz>=radius*radius) continue;
-        rows[ch.treeTypes[i]].push(ch,i);
+        rows[ch.treeTypes[i] + (ch.treeYaw[i] % 3)*treeNames.length].push(ch,i);
       }
     }
     near.value.set(x,z,radius);
     rows.forEach((rows,k)=>{
       const count=rows.length/2;
       let im=pools[k];
+      if (!count && !im) return;
       if (!im || im.instanceMatrix.count<count) {
         if (im) { group.remove(im); im.dispose(); }
         im=new THREE.InstancedMesh(forms[k],regular,Math.max(16, 2**Math.ceil(Math.log2(Math.max(1,count)))));
-        im.name='Near '+['neem','banyan','peepal','gulmohar','palm'][k];
+        im.name='Near '+treeNames[k%treeNames.length]+' '+Math.floor(k/treeNames.length);
         im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         im.castShadow=true; im.receiveShadow=true; im.renderOrder=10;
         pools[k]=im; group.add(im);

@@ -10,6 +10,7 @@
 <meta name="description" content="GTA Ahmedabad (GTA Amdavad) is a free open-world 3D game of Ahmedabad that runs in your browser. Walk the Sabarmati Riverfront, ride a scooter, cycle or rickshaw, take the Metro and BRTS, and explore 2,45,000 real buildings, Atal Bridge, Patang Hotel and the old city.">
 <meta name="keywords" content="GTA Ahmedabad, GTA Amdavad, Ahmedabad game, Amdavad game, Ahmedabad 3D, Ahmedabad 3D map, Ahmedabad open world game, Gujarat game, Gujarati game, Indian open world game, free browser game, web game, Sabarmati Riverfront, Atal Bridge, Patang Hotel, I love Amdavad, Ahmedabad Metro, Janmarg BRTS, Manek Chowk, Teen Darwaza, Bhadra Fort, Kankaria, Law Garden, Ellis Bridge, Nehru Bridge, Ahmedabad city simulator, GTA India, Ahmedabad virtual tour">
 <meta name="author" content="Hardik (thehardik.in)">
+<meta name="author" content="Nisarg (nisargkavi.in)">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://gta-ahmedabad.thehardik.in/">
 <meta name="theme-color" content="#0d0f12">
@@ -19,6 +20,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+<link rel="preload" as="image" href="./loading-poster.webp">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="GTA Ahmedabad">
 <meta property="og:locale" content="en_IN">
@@ -40,6 +42,7 @@
   "description":"GTA Ahmedabad (GTA Amdavad) is a free open-world 3D game of Ahmedabad that runs in your browser. Walk the Sabarmati Riverfront, ride a scooter, cycle or rickshaw, take the Metro and BRTS, and explore 2,45,000 real buildings, Atal Bridge, Patang Hotel and the old city.","image":"https://gta-ahmedabad.thehardik.in/og.jpg","genre":["Open world","Simulation","Exploration"],"gamePlatform":["Web browser","Android","iOS","Windows","macOS"],
   "applicationCategory":"Game","operatingSystem":"Any (web browser)","inLanguage":["en","gu"],"playMode":"SinglePlayer","isAccessibleForFree":true,
   "offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"author":{"@type":"Person","name":"Hardik","url":"https://thehardik.in"},
+  "contributor":{"@type":"Person","name":"Nisarg","url":"https://nisargkavi.in"},
   "contentLocation":{"@type":"City","name":"Ahmedabad","containedInPlace":{"@type":"State","name":"Gujarat"}},
   "sameAs":["https://www.instagram.com/gta.ahmedabad/"]},
  {"@type":"WebSite","name":"GTA Ahmedabad","alternateName":"GTA Amdavad","url":"https://gta-ahmedabad.thehardik.in/"}]}
@@ -268,19 +271,28 @@ body:has(#bigmap.show) #wkTouch,body:has(#bigmap.show) #wkPop{display:none!impor
 
 /* loader */
 #loader{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:radial-gradient(80% 70% at 50% 40%,#2a1d12 0%,#0d0b0a 70%);transition:opacity .9s}
-#loader.hide{opacity:0;pointer-events:none}
-#loader .big{margin:0;font-weight:400;font-family:'Bebas Neue',sans-serif;font-size:min(12.5vw,150px);line-height:.85;letter-spacing:.03em;color:#fff;text-align:center;
-  text-shadow:0 6px 0 #000,0 0 50px rgba(255,140,40,.25)}
-#loader .big b{color:var(--accent);font-weight:400}
-#loader .seo{margin:16px 0 0;max-width:min(560px,84vw);text-align:center;font:500 13px/1.45 Barlow,sans-serif;color:rgba(255,255,255,.5)}
-#loader .pp{margin-top:10px;font:600 12px Barlow,sans-serif;letter-spacing:.08em;color:rgba(255,255,255,.55);text-decoration:underline}
-#loader .sub{font:700 15px 'Barlow Condensed',sans-serif;letter-spacing:.42em;text-transform:uppercase;color:#ffd9a8;margin-top:14px}
-#loader .bar{width:min(440px,70vw);height:6px;border-radius:6px;background:rgba(255,255,255,.12);margin-top:44px;overflow:hidden}
+  gap:clamp(12px,2.5vh,24px);padding:clamp(12px,3vh,28px) 16px;text-align:center;
+  background:radial-gradient(ellipse at 50% 36%,#302219,#101316 64%,#0b0d10);transition:opacity .9s,visibility 0s .9s}
+#loader.hide{opacity:0;visibility:hidden;pointer-events:none}
+#loader .art{position:relative;width:min(100%,440px);min-height:0;margin:0;
+  flex:0 1 min(72dvh,660px,calc((100vw - 32px) * 1.5))}
+#loader .art img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
+#loader .intro{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#loader .details{flex:none;width:min(100%,400px);display:grid;justify-items:center;gap:8px}
+#loader .pp{font:600 12px Barlow,sans-serif;color:rgba(255,255,255,.65);text-decoration:underline}
+#loader .bar{width:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
 #loader .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff7a1a,#ffc65a);transition:width .2s}
-#loader .status{font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.7);margin-top:14px;min-height:18px}
-#loader .tip{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);font:500 14px Barlow,sans-serif;color:rgba(255,255,255,.6);text-align:center;width:min(640px,86vw)}
+#loader .status{font:600 13px/1.4 'Barlow Condensed',sans-serif;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.85)}
+#loader .tip{font:500 14px/1.35 Barlow,sans-serif;color:rgba(255,255,255,.76)}
+#loader .tip:empty{display:none}
 #loader .tip b{color:#fff}
+@media (orientation:landscape) and (max-height:540px){
+  #loader{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);justify-items:center;
+    padding-inline:clamp(16px,5vw,48px)}
+  #loader .art{height:100%}
+}
+@media (prefers-reduced-motion:reduce){#loader,#loader .bar i{transition:none}}
 #err{position:absolute;inset:auto 20px 20px auto;z-index:60;background:#3a0f0f;color:#fff;padding:12px 16px;border-radius:10px;font:500 13px Barlow,sans-serif;display:none;max-width:420px}
 @media (max-width:1180px){ #help{display:none} body.walking #brand{display:none} }
 @media (max-width:760px){
@@ -317,9 +329,15 @@ html.port body.walking #radarWrap{top:10px}
 #setMenu .sm>button small{display:block;margin-top:3px;font:600 12px Barlow,sans-serif;letter-spacing:.04em;color:#ff9a2e}
 #setMenu .sm>button[data-a=quit]{color:#ffb3a7}
 html.land #setMenu .sm{gap:4px} html.land #setMenu h2{font-size:34px} html.land #setMenu .hd{margin-bottom:4px} html.land #setMenu .sm>button{padding:8px 14px;font-size:22px}
-#graphicsForm{display:none;width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border-radius:14px;background:#151a20;color:#f0f1f3}
-#setMenu.editing-graphics .sm{display:none}
-#setMenu.editing-graphics #graphicsForm{display:block}
+#graphicsForm,#gameCredits{display:none;width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border-radius:14px;background:#151a20;color:#f0f1f3}
+#setMenu.editing-graphics .sm,#setMenu.showing-credits .sm{display:none}
+#setMenu.editing-graphics #graphicsForm,#setMenu.showing-credits #gameCredits{display:block}
+#gameCredits dl{margin:0}
+#gameCredits dl>div{padding:12px 0}
+#gameCredits dl>div+div{border-top:1px solid #3d444c}
+#gameCredits dt{color:#ffc177;font:600 14px/1.4 Barlow,system-ui,sans-serif}
+#gameCredits dd{margin:3px 0 0;font:600 18px/1.4 Barlow,system-ui,sans-serif}
+#gameCredits a{color:inherit;text-underline-offset:.18em}
 #graphicsForm label{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 14px Barlow,system-ui,sans-serif;padding:6px 0}
 #graphicsForm select{color:#fff;background:#282f37;border:1px solid #626b75;border-radius:5px;padding:5px;min-width:9em}
 .graphics-options{border-block:1px solid #3d444c;margin:8px 0}
@@ -478,6 +496,7 @@ html.port #rotPop.on{display:flex}
     <button type="button" data-a="profile"><span>Sign in</span><small>Keep your look and your cash</small></button>
     <button type="button" data-a="map">Map</button>
     <button type="button" data-a="graphics">Graphics</button>
+    <button type="button" data-a="credits">Credits</button>
     <button type="button" data-a="quit">Quit</button>
   </div>
   <form id="graphicsForm">
@@ -486,20 +505,37 @@ html.port #rotPop.on{display:flex}
     <div class="graphics-options"></div>
     <output aria-live="polite"></output>
     <div class="graphics-actions"><button type="submit" value="later">Save for next launch</button><button type="submit" value="restart">Save &amp; restart</button></div>
-  </form></div>
+  </form>
+  <section id="gameCredits">
+    <div class="hd"><h2 id="creditsTitle">Credits</h2><button class="x" type="button" data-back aria-label="Back to pause menu">↩</button></div>
+    <dl>
+      <div>
+        <dt>Original game</dt>
+        <dd><a href="https://thehardik.in" target="_blank" rel="noopener">Hardik (thehardik.in)</a></dd>
+      </div>
+      <div>
+        <dt>Graphics overhaul and later improvements</dt>
+        <dd><a href="https://nisargkavi.in" target="_blank" rel="noopener">Nisarg (nisargkavi.in)</a></dd>
+      </div>
+    </dl>
+  </section></div>
   <div id="titleCard"><h1 class="big"><span class="gta">GTA</span> AHMEDA<b>BAD</b></h1><div class="sub">Amdavad in 3D · Free in your browser</div>
     <button id="tcPlay" type="button">Play</button>
     <a class="ig" href="https://www.instagram.com/gta.ahmedabad/" target="_blank" rel="noopener">Follow @gta.ahmedabad</a>
     <a class="pp" href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></div>
 
   <div id="loader">
-    <h1 class="big"><span class="gta">GTA</span> AHMEDA<b>BAD</b></h1>
-    <div class="sub">Amdavad in 3D · Free in your browser</div>
-    <p class="seo">GTA Ahmedabad (GTA Amdavad) is a free open-world 3D game of Ahmedabad, Gujarat. Walk the Sabarmati Riverfront, ride a scooter, cycle or auto rickshaw, take the Metro and Janmarg BRTS, and explore Atal Bridge, Patang Hotel, the I love Amdavad sign and the old city.</p>
-    <a class="pp" href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
-    <div class="bar"><i id="lbar"></i></div>
-    <div class="status" id="lstatus">Loading city data…</div>
-    <div class="tip" id="ltip"></div>
+    <h1 class="art"><img src="./loading-poster.webp" width="900" height="1350" alt="GTA Ahmedabad" fetchpriority="high"></h1>
+    <div class="intro">
+      <div>Amdavad in 3D · Free in your browser</div>
+      <p>GTA Ahmedabad (GTA Amdavad) is a free open-world 3D game of Ahmedabad, Gujarat. Walk the Sabarmati Riverfront, ride a scooter, cycle or auto rickshaw, take the Metro and Janmarg BRTS, and explore Atal Bridge, Patang Hotel, the I love Amdavad sign and the old city.</p>
+    </div>
+    <div class="details">
+      <div class="bar"><i id="lbar"></i></div>
+      <div class="status" id="lstatus">Loading city data…</div>
+      <div class="tip" id="ltip"></div>
+      <a class="pp" href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>
+    </div>
   </div>
   <div id="err"></div>
 </div>

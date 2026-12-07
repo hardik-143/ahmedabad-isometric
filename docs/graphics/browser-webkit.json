@@ -1,0 +1,52 @@
+{
+  "browser": "26.6",
+  "mode": "webkit",
+  "viewport": {
+    "width": 844,
+    "height": 390
+  },
+  "modules": [
+    {
+      "url": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+      "status": 200
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/npm/earcut@3.0.1/src/earcut.js",
+      "status": 200
+    }
+  ],
+  "samples": [
+    {
+      "period": "noon",
+      "context": "WebGL 2.0",
+      "tier": "Medium",
+      "draws": 294,
+      "buffer": [
+        759,
+        351
+      ],
+      "rig": "ch12",
+      "joystick": true,
+      "lost": false,
+      "invalidPrograms": 0,
+      "error": ""
+    },
+    {
+      "period": "night",
+      "context": "WebGL 2.0",
+      "tier": "Medium",
+      "draws": 284,
+      "buffer": [
+        759,
+        351
+      ],
+      "rig": "ch12",
+      "joystick": true,
+      "lost": false,
+      "invalidPrograms": 0,
+      "error": ""
+    }
+  ],
+  "errors": [],
+  "passed": true
+}

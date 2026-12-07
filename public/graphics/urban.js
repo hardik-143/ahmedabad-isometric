@@ -165,7 +165,7 @@ vec3 cityAsphalt(vec3 pigment, vec2 xz, float offset, float chain, float halfW, 
   float roadMask = step(0.0,chain) * (1.0 - smoothstep(.32,1.7,length(fwidth(xz))));
   float polish = exp(-track * track * 4.3) * roadMask;
   float dust = (1.0 - smoothstep(.0, .82, halfW-side)) * (.45+.55*vnoise(xz*.48));
-  vec3 c = pigment * (.89 + .17 * vnoise(xz*.072) + .34 * (sampleData.r - .46));
+  vec3 c = pigment * (.9 + .16 * vnoise(xz*.072) + .53 * (sampleData.r - .46));
   c = mix(c, c * vec3(1.09,1.054,.98) + vec3(.018,.014,.008), .7*dust);
   c *= 1.0 - .068*polish;
   vec2 repairCell = floor(xz/vec2(13.,8.));
@@ -203,10 +203,12 @@ vec3 citySidewalk(float lateral, float chain, float halfW, vec2 xz, vec4 sampleD
 `;
 
 export function loadUrbanAtlas(THREE, renderer, quality) {
-  const texture = new THREE.TextureLoader().load(new URL('./urban-surfaces.png', import.meta.url).href);
+  const texture = new THREE.TextureLoader().load(new URL(quality < 2 ? './urban-surfaces.png' : './scans/city-' + (quality === 3 ? 'ultra' : 'high') + '.webp', import.meta.url).href);
   texture.colorSpace = THREE.NoColorSpace;
   texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), [1,2,4,8][quality] || 1);
-  return { uCitySurfaces: { value: texture } };
+  const elevation=new THREE.TextureLoader().load(new URL('./scans/elevations.webp',import.meta.url).href);
+  elevation.colorSpace=THREE.SRGBColorSpace; elevation.anisotropy=texture.anisotropy;
+  return { uCitySurfaces: { value: texture }, uElevation: {value:elevation} };
 }
 
 // Painted in the existing sign sheet, so a glazed shopfront and a closed shutter share

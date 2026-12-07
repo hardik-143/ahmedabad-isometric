@@ -5,22 +5,23 @@ export const options = {
   resolution: ['75%', '90%', '100%', 'High DPI'],
   shadows: ['Off', '1,024 px', '2,048 px', '4,096 px'],
   shadowDistance: ['35 m', '55 m', '80 m', '110 m'],
-  texture: ['Standard filtering', '2× anisotropic', '4× anisotropic', '8× anisotropic'],
+  texture: ['Standard filtering', '2× anisotropic', '1K scan atlas · 4×', '2K scan atlas · 8×'],
   vegetation: presetNames, buildings: presetNames,
   view: ['600 m', '900 m', '1,250 m', '1,550 m'],
   water: presetNames, reflections: ['Off', 'Sky', 'Environment', 'Detailed environment'],
+  fixtures: ['Baked only', 'Two nearby lights', 'Four nearby lights'],
   aa: ['Off', 'On'], ao: ['Off', 'On'], post: ['Off', 'Night bloom'],
   adaptive: ['Fixed resolution', 'Adaptive resolution'],
 };
 const labels = {
-  resolution: 'Resolution', shadows: 'Shadow map', shadowDistance: 'Shadow range', texture: 'Surface filtering',
+  resolution: 'Resolution', shadows: 'Shadow map', shadowDistance: 'Shadow range', texture: 'Surface textures',
   vegetation: 'Vegetation', buildings: 'Building detail', view: 'View distance', water: 'Water',
-  reflections: 'Reflections', aa: 'Anti-aliasing', ao: 'Contact occlusion', post: 'Post-processing', adaptive: 'Resolution scaling',
+  reflections: 'Reflections', fixtures: 'Street and market lights', aa: 'Anti-aliasing', ao: 'Contact occlusion', post: 'Post-processing', adaptive: 'Resolution scaling',
 };
 function preset(name) {
   const level = presetNames.indexOf(name);
   const values = Object.fromEntries(Object.keys(options).map((k) => [k, level]));
-  return { ...values, shadows: [1, 1, 2, 3][level], aa: +(level > 0), ao: +(level > 0), post: +(level > 1), adaptive: 1 };
+  return { ...values, shadows: [1, 1, 2, 3][level], aa: +(level > 0), ao: +(level > 0), post: +(level === 3), fixtures: [0,0,1,2][level], adaptive: 1 };
 }
 function initialTier() {
   const threads = navigator.hardwareConcurrency || 4;

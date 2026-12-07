@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GTA Ahmedabad street composition, version 1",
+  "type": "object",
+  "required": [
+    "version",
+    "units",
+    "id",
+    "name",
+    "notes",
+    "view",
+    "items"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "units": {
+      "const": "metres"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "maxLength": 80
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 110
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "x",
+        "z",
+        "face",
+        "pitch"
+      ],
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -25000,
+          "maximum": 25000
+        },
+        "z": {
+          "type": "number",
+          "minimum": -25000,
+          "maximum": 25000
+        },
+        "face": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": -25000,
+            "maximum": 25000
+          }
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": -0.65,
+          "maximum": 0.65
+        }
+      },
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 150,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "asset",
+          "provenance",
+          "notes",
+          "x",
+          "y",
+          "z",
+          "yaw",
+          "width",
+          "depth"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "maxLength": 80
+          },
+          "asset": {
+            "enum": [
+              "PolGround",
+              "PolDoor",
+              "PolEnclosed",
+              "PolGallery",
+              "PolShutters",
+              "PolEaves",
+              "PolShop",
+              "DisplayShop",
+              "SnackShop",
+              "ServiceShutter",
+              "ApartmentPortal",
+              "SteelLoggia",
+              "CourtWall",
+              "CourtEntry",
+              "CourtCabin",
+              "PavedCourt",
+              "ParkingPair",
+              "EntrancePath",
+              "PlantingBed",
+              "TreePit",
+              "CivicSeat",
+              "PaintedBench",
+              "Condenser"
+            ]
+          },
+          "provenance": {
+            "enum": [
+              "Surveyed",
+              "Reference-derived",
+              "Artist-authored",
+              "Procedurally generated",
+              "Approximate"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "x": {
+            "type": "number",
+            "minimum": -25000,
+            "maximum": 25000
+          },
+          "y": {
+            "type": "number",
+            "minimum": -8,
+            "maximum": 90
+          },
+          "z": {
+            "type": "number",
+            "minimum": -25000,
+            "maximum": 25000
+          },
+          "yaw": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.12,
+            "maximum": 9
+          },
+          "depth": {
+            "type": "number",
+            "minimum": 0.09,
+            "maximum": 9
+          },
+          "anchor": {
+            "type": "object",
+            "required": [
+              "building",
+              "edge",
+              "along"
+            ],
+            "properties": {
+              "building": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "edge": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number",
+                  "minimum": -25000,
+                  "maximum": 25000
+                }
+              },
+              "along": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "replaces": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "dependentRequired": {
+          "anchor": [
+            "replaces"
+          ],
+          "replaces": [
+            "anchor"
+          ]
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

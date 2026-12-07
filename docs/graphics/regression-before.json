@@ -1,0 +1,132 @@
+{
+  "browser": "158.0.8127.90",
+  "checks": [
+    {
+      "name": "Idle skeleton and walk/run blending",
+      "passed": true,
+      "evidence": {
+        "idle": {
+          "body": "ch12",
+          "action": "Idle",
+          "weight": 1,
+          "wristDropM": [
+            0.418,
+            0.425
+          ]
+        },
+        "walk": {
+          "clip": "Walk",
+          "speed": 1.55
+        },
+        "run": {
+          "clip": "Run",
+          "speed": 4
+        }
+      }
+    },
+    {
+      "name": "Walk, sprint, jump and return to ground",
+      "passed": true,
+      "evidence": {
+        "distanceM": 4.36,
+        "jumpObservedM": 0.58,
+        "moving": {
+          "speed": 5.4,
+          "clip": "Run",
+          "model": "ch12"
+        }
+      }
+    },
+    {
+      "name": "Solid surveyed building wall",
+      "passed": true,
+      "evidence": {
+        "clearanceM": 0.301,
+        "wall": [
+          -1481.9087802772308,
+          -243.08243334202282
+        ]
+      }
+    },
+    {
+      "name": "Cycle, scooter, auto-rickshaw and dismount",
+      "passed": true,
+      "evidence": [
+        "cycle",
+        "scooter",
+        "auto",
+        "walk"
+      ]
+    },
+    {
+      "name": "Map destination and active pedestrians",
+      "passed": true,
+      "evidence": {
+        "place": [
+          1394.3,
+          1302.5
+        ],
+        "stalls": 14,
+        "pool": 18,
+        "activePedestrians": 6,
+        "visibleAnimated": 1
+      }
+    },
+    {
+      "name": "Food delivery acceptance, collection and payment",
+      "passed": true,
+      "evidence": {
+        "what": "Jamun Shots",
+        "destination": "a house on Tankshal Road",
+        "rupees": 160
+      }
+    },
+    {
+      "name": "BRTS wait, skip, board and alight",
+      "passed": true,
+      "evidence": {
+        "station": "M J Library",
+        "initial": {
+          "phase": "wait",
+          "kind": "bus",
+          "waitSeconds": 0
+        },
+        "pose": [
+          -440.87814715092077,
+          0,
+          1250.8235812093776
+        ],
+        "alighted": true
+      }
+    },
+    {
+      "name": "Metro wait, skip, board and alight",
+      "passed": true,
+      "evidence": {
+        "station": "Gandhigram",
+        "initial": {
+          "phase": "wait",
+          "kind": "metro",
+          "waitSeconds": 0
+        },
+        "pose": [
+          -629.3240735456509,
+          12,
+          870.2923187573737
+        ],
+        "alighted": true
+      }
+    },
+    {
+      "name": "Time of day transition",
+      "passed": true,
+      "evidence": {
+        "exposure": 1,
+        "sunIntensity": 1.9,
+        "night": 0
+      }
+    }
+  ],
+  "errors": [],
+  "failed": []
+}

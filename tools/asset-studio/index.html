@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Studio · GTA Ahmedabad</title>
+<link rel="icon" href="/game/icon-192.png">
+<link rel="stylesheet" href="/studio/preview/studio.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="site-header">
+  <a class="wordmark" href="/studio/">Ahmedabad <span>Asset Studio</span></a>
+  <nav aria-label="Studio">
+    <a href="/studio/" aria-current="page">Asset preview</a>
+    <a href="/studio/street/">Street editor</a>
+    <a href="/studio/compare.html">Gameplay comparisons</a>
+  </nav>
+</header>
+<main>
+  <section class="intro">
+    <div><p class="overline">GTA AHMEDABAD</p><h1>Asset preview</h1></div>
+    <div class="toolbar">
+      <label>Lighting <select id="period">
+        <option value="morning">Morning</option><option value="noon" selected>Afternoon</option>
+        <option value="golden">Evening</option><option value="night">Night</option>
+      </select></label>
+      <button type="button" id="live" aria-pressed="false">Preview in Ahmedabad</button>
+    </div>
+  </section>
+  <div class="workspace">
+    <aside class="library">
+      <h2>Library</h2>
+      <label class="search"><span>Filter assets</span><input type="search" id="filter" placeholder="Search by name or type"></label>
+      <div id="library" aria-label="Available assets"></div>
+    </aside>
+    <section class="stage" aria-label="3D model preview">
+      <div class="viewport" id="viewport"><canvas id="preview-canvas"></canvas></div>
+      <div class="stage-footer">
+        <div id="preview-status" role="status">Loading library…</div>
+        <button type="button" id="reset">Reset view</button>
+      </div>
+    </section>
+    <aside class="inspect">
+      <h2 id="asset-name">Selection</h2>
+      <p id="asset-description"></p>
+      <label id="variant-row">Source <select id="variant"></select></label>
+      <label id="part-row" hidden>Model <select id="part"></select></label>
+      <label id="lod-row" hidden>Detail <select id="lod"></select></label>
+      <label id="animation-row" hidden>Animation <select id="animation"></select></label>
+      <label>Surface <select id="surface">
+        <option value="original">Original materials</option><option value="matte">Matte finish</option>
+        <option value="gloss">Satin finish</option><option value="clay">Clay</option><option value="wire">Wireframe</option>
+      </select></label>
+      <dl id="metrics"></dl>
+      <details id="textures" hidden><summary>Texture maps</summary><div id="texture-list"></div></details>
+      <p id="rights"></p>
+      <a id="source" target="_blank" rel="noopener">Source and credits ↗</a>
+    </aside>
+  </div>
+</main>
+<script type="module" src="/studio/preview/studio.js"></script>
+</body>
+</html>

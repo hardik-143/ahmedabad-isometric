@@ -24,9 +24,26 @@ function cloudTexture() {
   return tex;
 }
 
-export function createSky(scene, time) {
+// Dome, water and image-based lighting use the same azimuthal frame.
+export const skyImage = { value: null }, skyReady = { value: 0 };
+export const skyProjection = `
+  vec2 photoDirection(vec3 d, vec3 sun) {
+    float a=atan(d.z,d.x)-atan(sun.z,sun.x);
+    float elevation=asin(clamp(d.y,-1.,1.));
+    float observed=max(.18,asin(clamp(sun.y,0.,1.)));
+    float mapped=elevation<observed ? elevation*.55/observed : .55+(elevation-observed)*(1.020796/(1.570796-observed));
+    return vec2(fract(.584+a*.159154943),.5+mapped*.318309886);
+  }`;
+let probe = null, probeRequest, lastEnvironment;
+export function createSky(scene, time, tier) {
+  if (tier >= 2) {
+    new THREE.TextureLoader().load(new URL('./scans/sky-'+(tier===3?1024:512)+'.webp',import.meta.url).href, t => {
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
+      skyImage.value = t; skyReady.value = 1;
+    });
+  }
   const uniforms = {
-    clock: time, clouds: { value: cloudTexture() }, horizon: { value: scene.background },
+    photoSky: skyImage, photoReady: skyReady, clock: time, clouds: { value: cloudTexture() }, horizon: { value: scene.background },
     zenith: { value: new THREE.Color() }, sunlight: { value: new THREE.Color() },
     direction: { value: new THREE.Vector3() }, daylight: { value: 1 },
   };
@@ -43,7 +60,8 @@ export function createSky(scene, time) {
       varying vec3 ray;
       uniform float clock, daylight;
       uniform vec3 horizon, zenith, sunlight, direction;
-      uniform sampler2D clouds;
+      uniform sampler2D clouds, photoSky; uniform float photoReady;
+      ${skyProjection}
       void main() {
         vec3 d = normalize(ray);
         float h = max(d.y, 0.);
@@ -56,6 +74,13 @@ export function createSky(scene, time) {
         float density = smoothstep(.48,.66, body*.8 + detail*.2) * smoothstep(.015,.19,h);
         vec3 cloud = mix(horizon*.80, mix(vec3(.93,.945,.96),sunlight,.20), smoothstep(.47,.69, body+.16*detail));
         sky = mix(sky, cloud, density*.84*daylight);
+        if(photoReady>.5 && daylight>.01) {
+          vec3 scan = texture2D(photoSky,photoDirection(d,direction)).rgb;
+          float lowSun=1.-smoothstep(.19,.65,direction.y);
+          vec3 tint=mix(vec3(1.),mix(vec3(1.),sunlight,.48),lowSun);
+          float blend = smoothstep(.006,.19,h)*(.60+.16*direction.y)*daylight;
+          sky=mix(sky,scan*tint,blend);
+        }
         sky += sunlight * (.6+daylight) * smoothstep(.99991,.99998,mu);
         gl_FragColor = vec4(sky,1.);
         #include <colorspace_fragment>
@@ -77,8 +102,20 @@ export function createSky(scene, time) {
 // reflections. Updated only at the endpoints of a time change. The water has its own sky lobe.
 export function updateEnvironment(scene, tier, sun, color, night) {
   if (tier < 2) return;
+  lastEnvironment = [scene,tier,sun.clone(),color.clone(),night];
+  if (!probeRequest) {
+    probeRequest = fetch(new URL('./scans/daylight.rgbe',import.meta.url)).then(r => {
+      if (!r.ok) throw Error('daylight probe unavailable');
+      return r.arrayBuffer();
+    }).then(buffer => {
+      if(buffer.byteLength !== 128*64*4) return;
+      probe = new Uint8Array(buffer);
+      updateEnvironment(...lastEnvironment);
+    }).catch(() => {});
+  }
   const w = tier === 3 ? 256 : 128, h = w/2, data = new Float32Array(w*h*4);
   const sky = new THREE.Color('#6296c0'), ground = new THREE.Color('#797267'), c = new THREE.Color();
+  const solarAzimuth=Math.atan2(sun.z,sun.x), elevation=Math.max(.18,Math.asin(sun.y));
   for (let y = 0; y < h; y++) {
     const latitude = ((y+.5)/h-.5)*Math.PI, dy = Math.sin(latitude), radius = Math.cos(latitude);
     for (let x = 0; x < w; x++) {
@@ -86,6 +123,17 @@ export function updateEnvironment(scene, tier, sun, color, night) {
       const skyline = .019 + .075*(.5+.5*Math.sin(Math.floor(x/2)*31.73));
       if (dy < skyline) c.copy(ground).multiplyScalar(dy > -.06 ? .36 : .63);
       else c.copy(scene.background).lerp(sky, 1-Math.exp(-3.2*dy));
+      if(probe && dy>=skyline) {
+        const mapped=latitude<elevation ? latitude*.55/elevation : .55+(latitude-elevation)*(1.020796/(Math.PI*.5-elevation));
+        const row=Math.max(0,Math.min(63,Math.floor((.5-mapped/Math.PI)*64)));
+        const col=(Math.floor((.584+(azimuth-solarAzimuth)/(2*Math.PI))*128)+256)%128;
+        const j=(row*128+col)*4;
+        const gain = Math.pow(2,probe[j+3]-128)/255*1.8;
+        const mix = Math.min(.82,3*dy);
+        c.r += (probe[j]*gain-c.r)*mix;
+        c.g += (probe[j+1]*gain-c.g)*mix;
+        c.b += (probe[j+2]*gain-c.b)*mix;
+      }
       const mu = Math.max(0,dx*sun.x+dy*sun.y+dz*sun.z);
       const lobe = Math.pow(mu,140)*2.4 + Math.pow(mu,14)*.13, lum = 1-.91*night, i = (y*w+x)*4;
       data[i] = (c.r+color.r*lobe)*lum; data[i+1] = (c.g+color.g*lobe)*lum;

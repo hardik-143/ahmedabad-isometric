@@ -4,8 +4,6 @@ A third-person browser game built on Ahmedabad’s real building footprints, est
 
 Serve the checked-in game locally with `python3 -m http.server 8000 --directory public` and open [localhost:8000](http://localhost:8000/). The gear menu includes **Graphics**. Press **T** to cycle morning, noon, golden hour and night. Weather and general road traffic are feature switches in `CFG`.
 
-See the [graphics architecture and material library](docs/graphics/architecture.md) & [asset credits](docs/graphics/assets.md)
-
 ## City systems
 
 The source includes the following layers. The default game enables Patang, riverfront bridges, metro, BRTS, pedestrians and personal vehicles. The other landmark, industry, traffic and weather layers can be enabled in `CFG`.
@@ -290,3 +288,4 @@ another carriageway for a long way.
 The map reduces its redraw rate when it is idle. The third-person view follows the animation frame clock.
 Its directional shadow map tracks the camera, with less frequent updates at lower detail settings. Nearby
 characters and vehicles also share a contact-shadow batch when contact occlusion is enabled.
+

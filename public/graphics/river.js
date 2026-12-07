@@ -1,6 +1,7 @@
 // A stationary water mesh keeps the surveyed banks and bathing steps aligned.
 // Only the surface normal moves. Two drifting sets of capillary waves are filtered by mip level.
 import * as THREE from 'three';
+import { skyProjection, skyImage, skyReady } from './sky.js';
 
 function waveTexture() {
   const n = 128, data = new Uint8Array(n*n*4);
@@ -73,11 +74,12 @@ export function riverWater(hook, scene, tier, reflectionTier, sun, river, piers)
     color:0xffffff, roughness:.27, metalness:.02, envMapIntensity:.20, side:THREE.DoubleSide,
   }),{
     uniforms:{
-      bridgeAxis:axis, bridgeSize:size, riverWaves:{value:waveTexture()}, riverBank:{value:bank.texture}, riverBounds:{value:bank.bounds},
+      photoSky:skyImage, photoReady:skyReady, bridgeAxis:axis, bridgeSize:size, riverWaves:{value:waveTexture()}, riverBank:{value:bank.texture}, riverBounds:{value:bank.bounds},
       riverSun:{value:sun}, riverSky:{value:scene.background},
     },
     fHead:`
-      uniform sampler2D riverWaves, riverBank;
+      uniform sampler2D riverWaves, riverBank, photoSky; uniform float photoReady;
+      ${skyProjection}
       uniform vec4 riverBounds;
       uniform vec3 riverSun, riverSky;
       uniform vec4 bridgeAxis[2], bridgeSize[2];
@@ -123,6 +125,8 @@ export function riverWater(hook, scene, tier, reflectionTier, sun, river, piers)
       ${reflectionTier>1 ? `float blocked=0.;
         for(int j=0;j<2;j++) blocked=max(blocked,reflectedBridge(vWPos,wRefl,bridgeAxis[j],bridgeSize[j]));
         reflected=mix(reflected,vec3(.075,.077,.071)*(.30+.70*uDay),blocked*.90);` : ''}
+      ${reflectionTier>1 ? `reflected=mix(reflected,texture2D(photoSky,photoDirection(wRefl,riverSun)).rgb,
+        photoReady*uDay*(1.-blocked)*.67*smoothstep(.015,.27,wRefl.y));` : ''}
       xEm += fresnel*reflected;
       diffuseColor.rgb *= 1.-fresnel;`,
   });

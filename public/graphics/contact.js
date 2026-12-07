@@ -19,12 +19,19 @@ export function createContacts(scene) {
     dummy.position.set(x,y+.025,z); dummy.rotation.y = -angle; dummy.scale.set(length,1,width);
     dummy.updateMatrix(); im.setMatrixAt(im.count++,dummy.matrix);
   }
+  const shoe = new THREE.Vector3();
   return (walk, people, buses, ground) => {
     im.count = 0; im.visible = walk.on;
     if (!walk.on) return;
     const p = walk.P;
     if (walk.holder?.visible && !walk.seat) {
       const foot = walk.mode === 'walk', y = ground(p.x,p.z,p.y);
+      if (foot && walk.av?.feet && Math.abs(p.y-y)<.30) {
+        for (const bone of walk.av.feet) {
+          bone.getWorldPosition(shoe);
+          if (shoe.y-y < .21) add(shoe.x,y+.004,shoe.z,p.th,.39,.22);
+        }
+      }
       if (Math.abs(p.y-y) < .8) add(p.x,y,p.z,p.th,foot ? .9 : walk.mode === 'auto' ? 3.3 : 2.2,foot ? .95 : walk.mode === 'auto' ? 1.8 : .75);
     }
     for (const actor of people.list) {

@@ -1,0 +1,47 @@
+[
+  {
+    "id":"bench","name":"Painted wooden bench","category":"Street furniture",
+    "description":"Worn timber seat with arched supports for a court or sheltered footway.",
+    "author":"Kirill Sannikov · Poly Haven","license":"CC0 1.0",
+    "url":"https://polyhaven.com/a/painted_wooden_bench",
+    "variants":[
+      {"name":"Optimized · 512 px","url":"/assets/external/painted-wooden-bench.glb"},
+      {"name":"Source · 1K maps","url":"/assets/external/painted-wooden-bench-source.glb"}
+    ]
+  },
+  {
+    "id":"pavers","name":"Paving Stones 070","category":"Ground material",
+    "description":"Short patch of worn stone interlock, with a normal map and authored roughness.",
+    "author":"Lennart Demes · ambientCG","license":"CC0 1.0",
+    "url":"https://ambientcg.com/view?id=PavingStones070","material":"/assets/external/pavers/",
+    "variants":[{"name":"Optimized · 512 px"}]
+  },
+  {
+    "id":"frontages","name":"Ahmedabad street frontage kit","category":"Architecture",
+    "description":"Timber joinery, residential entrances and storefronts with paired near and middle meshes.",
+    "author":"GTA Ahmedabad · Phase 1.4","license":"Original project art. Shared CC0 material inputs.",
+    "url":"/studio/compare.html","split":"Mid",
+    "variants":[{"name":"Meshopt game build","url":"/game/models/reference-frontages.glb"}]
+  },
+  {
+    "id":"player","name":"Phase 1.4 playable character","category":"Character",
+    "description":"Playable body with fitted clothing and a geometric blink. Uses the production Ch12 animation bindings.",
+    "author":"MakeHuman Community and GTA Ahmedabad","license":"CC0 source art. Existing Mixamo rig and motion terms apply.",
+    "url":"/studio/compare.html","rig":"ch12",
+    "variants":[{"name":"Production character","url":"/game/models/people/ch12.glb"}]
+  },
+  {
+    "id":"female","name":"Fitted female character candidate","category":"Character",
+    "description":"MakeHuman-derived anatomy with fitted separates, weighted hair and a blink shape on the existing animation rig.",
+    "author":"MakeHuman Community and GTA Ahmedabad","license":"CC0 source art. Existing Mixamo rig and motion terms apply.",
+    "url":"/game/?character=female","rig":"ch21",
+    "variants":[{"name":"Fitted game-ready model","url":"/assets/character/female-studio.glb"}]
+  },
+  {
+    "id":"resident","name":"Phase 1.4 nearby resident","category":"Character",
+    "description":"A distinct resident with near and medium geometry on the shared skeleton.",
+    "author":"MakeHuman Community and GTA Ahmedabad","license":"CC0 source art. Existing Mixamo rig and motion terms apply.",
+    "url":"/studio/compare.html","rig":"ch12","split":"_L1","whole":true,
+    "variants":[{"name":"Production resident","url":"/game/models/people/resident14.glb"}]
+  }
+]

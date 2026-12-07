@@ -7,6 +7,7 @@ async function main() {
   const [mode = 'webgl2', base = 'http://127.0.0.1:7812/'] = process.argv.slice(2);
   if (!['webgl1', 'webgl2', 'webkit'].includes(mode)) throw Error('Choose webgl1, webgl2 or webkit.');
   const url = new URL(base);
+  url.searchParams.set('shader-debug', '');
   const touch = mode === 'webkit';
   if (mode === 'webgl1') url.searchParams.set('lq', '');
   const browser = touch ? await webkit.launch() : await chromium.launch({
@@ -36,17 +37,20 @@ async function main() {
     const samples = [];
     for (const period of ['noon', 'night']) {
       await page.evaluate(t => AMD.setTime(t), period);
-      await page.waitForTimeout(2300);
+      await page.waitForFunction(t => Math.abs(AMD.tod.night-AMD.TIMES[t].night)<.0001 && Math.abs(AMD.tod.elev-AMD.TIMES[t].elev)<.001, period);
+      await page.waitForTimeout(250);
       samples.push(await page.evaluate(period => {
         const renderer = AMD.renderer, gl = renderer.getContext();
         return {period, context:gl.getParameter(gl.VERSION), tier:AMD.graphics.tier, draws:renderer.info.render.calls,
           buffer:[gl.drawingBufferWidth, gl.drawingBufferHeight], rig:AMD.WALK.av.model,
           joystick:!!document.getElementById('wkJoy').offsetWidth, lost:gl.isContextLost(),
+          shaderDiagnostics:renderer.debug.checkShaderErrors,
           invalidPrograms:renderer.info.programs.filter(p => p.diagnostics?.runnable === false).length,
           error:document.getElementById('err').innerText};
       }, period));
     }
-    const file = path.join(__dirname, '../../docs/graphics/browser-' + mode + '.json');
+    const out = process.env.QA_OUTPUT_DIR || path.resolve(__dirname, '../../docs/graphics');
+    const file = path.join(out, 'browser-' + mode + '.json');
     const passed = !errors.length && modules.length >= 2 && modules.every(m => m.status === 200)
       && samples.every(s => s.draws && s.rig && !s.lost && !s.error && !s.invalidPrograms
         && (mode !== 'webgl1' || s.context.includes('WebGL 1.0')) && (!touch || s.joystick));

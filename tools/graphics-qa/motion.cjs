@@ -4,9 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { launch, position, write, media, docs } = require('./capture.cjs');
 const [label = 'after', url = 'http://127.0.0.1:7812/?hq'] = process.argv.slice(2);
 
-async function video(p, v, name, keys, time) {
-  await position(p, v);
-  await p.waitForTimeout(1100);
+async function recordCanvas(p, file, keys, time) {
   const start = await p.evaluate(() => {
     const canvas = AMD.renderer.domElement,
       stream = canvas.captureStream(30),
@@ -38,10 +36,14 @@ async function video(p, v, name, keys, time) {
     qaMovie.recorder.stop();
     return { x: AMD.WALK.P.x, z: AMD.WALK.P.z, at: performance.now() };
   });
-  const b64 = await p.evaluate(() => qaMovie.finished),
-    file = path.join(media, name + '-' + label + '.mp4');
+  const b64 = await p.evaluate(() => qaMovie.finished);
+  let encoder = process.env.FFMPEG;
+  if (!encoder) {
+    try { encoder = require.resolve(`@ffmpeg-installer/${process.platform}-${process.arch}/ffmpeg`); }
+    catch { encoder = 'ffmpeg'; }
+  }
   execFileSync(
-    process.env.FFMPEG || 'ffmpeg',
+    encoder,
     [
       '-hide_banner',
       '-loglevel',
@@ -65,13 +67,18 @@ async function video(p, v, name, keys, time) {
     { input: Buffer.from(b64, 'base64') },
   );
   return {
-    name,
     seconds: +((end.at - start.at) / 1000).toFixed(2),
     distanceM: +Math.hypot(end.x - start.x, end.z - start.z).toFixed(1),
     start,
     end,
   };
 }
+async function video(p, v, name, keys, time) {
+  await position(p, v);
+  await p.waitForTimeout(1100);
+  return { name, ...(await recordCanvas(p, path.join(media, name + '-' + label + '.mp4'), keys, time)) };
+}
+
 async function main() {
   const { browser, page: p, errors, failed } = await launch(url);
   const result = { clips: [], errors, failed };
@@ -88,7 +95,9 @@ async function main() {
     await browser.close();
   }
 }
-main().catch((e) => {
+if (require.main === module) main().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });
+
+module.exports = { recordCanvas };

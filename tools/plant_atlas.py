@@ -29,8 +29,8 @@ def leaf(d, x, y, angle, length, width, color):
                (x+.56*u-a, y+.56*v-b)], fill=color)
 
 
-def broadleaf(kind, full):
-    rng = random.Random(3729 + kind * 47 + int(full) * 13)
+def broadleaf(kind, full, habit=0):
+    rng = random.Random(3729 + kind * 47 + int(full) * 13 + habit * 1091)
     im = Image.new('RGBA', (S, S))
     d = ImageDraw.Draw(im)
     centers = []
@@ -61,18 +61,18 @@ def broadleaf(kind, full):
             twig(.5*S,.81*S,a,S*rng.uniform(.15,.204),3,S*.012)
     centers.sort(key=lambda c: -c[1] + rng.uniform(-.2,.2)*S)
     for cx,cy,ln,angle in centers:
-        rad = (.053 if full else .099)*S*rng.uniform(.63,1.24)
-        for i in range(190 if full else 280):
+        rad = (.054 if full else .081)*S*rng.uniform(.63,1.24)
+        for i in range(155 if full else 136):
             a = rng.random()*TAU
             r = math.sqrt(rng.random())
             x = cx+math.cos(a)*rad*r
-            y = cy+math.sin(a)*rad*r*(.82 if kind==3 else 1.0)
+            y = cy+math.sin(a)*rad*r*(.62 if kind==3 else 1.12)
             sun = .68+.36*((cy-y)/rad*.67+.5)+rng.uniform(-.17,.19)
             c = PALETTES[kind]
             if kind==3 and rng.random()<.12 and (cy-y)/rad>-.05:
                 c = (196,100+rng.randrange(34),60)
             leaf(d,x,y,angle+rng.uniform(-1.65,1.65),
-                 S*(rng.uniform(.005,.014) if full else rng.uniform(.012,.032)),
+                 S*(rng.uniform(.005,.014) if full else rng.uniform(.017,.050)),
                  S*(rng.uniform(.0015,.006) if full else rng.uniform(.003,.010)), tint(c,sun))
     if full and kind==1:
         for i in range(15):
@@ -162,6 +162,22 @@ def bake(path):
     for i in range(5):
         for row in range(2):
             sprite = palm(row==0) if i==4 else broadleaf(i,row==0)
+            atlas.paste(sprite,(i*S,row*S))
+    # Second row of whole-tree portraits for the far crossed cards. A narrow,
+    # low-branched ashoka has its own silhouette at both distances.
+    for habit,row in [(0,0),(1,3)]:
+        for i in range(6):
+            if i==4:
+                sprite=palm(True)
+                if habit: sprite=sprite.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            elif i==5:
+                sprite=Image.new('RGBA',(S,S))
+                for j in range(4):
+                    span=round(S*(.63-j*.106))
+                    part=broadleaf(2,True,j+habit).resize((span,round(S*(.72-j*.07))),Image.Resampling.LANCZOS)
+                    sprite.alpha_composite(part,((S-span)//2,round(S*(.28-j*.095))))
+            else:
+                sprite=broadleaf(i,True,habit)
             atlas.paste(sprite,(i*S,row*S))
     bark=Image.new('RGBA',(S,S),(97,87,67,255))
     d=ImageDraw.Draw(bark)

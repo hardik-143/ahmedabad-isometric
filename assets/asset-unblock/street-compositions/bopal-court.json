@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "units": "metres",
+  "id": "bopal-court",
+  "name": "Bopal \u00b7 shared forecourt",
+  "notes": "Representative off-street paving, parking and seating. The surveyed building envelope and approach road stay in place.",
+  "view": {
+    "x": -12419.564,
+    "z": 350.364,
+    "face": [
+      -12432.474,
+      356.261
+    ],
+    "pitch": 0.115
+  },
+  "items": [
+    {
+      "id": "apartment-door",
+      "asset": "ApartmentPortal",
+      "provenance": "Reference-derived",
+      "notes": "Placed on the existing face. Materials and door form are a representative residential interpretation.",
+      "x": -12432.797,
+      "z": 363.602,
+      "y": 0.018,
+      "yaw": -178.25,
+      "width": 0.97,
+      "depth": 0.81,
+      "anchor": {
+        "building": "amd-7173e7c6",
+        "edge": [
+          -12427.8,
+          363.8,
+          -12437.6,
+          363.5
+        ],
+        "along": 0.51
+      },
+      "replaces": true
+    },
+    {
+      "id": "paver-field",
+      "asset": "PavedCourt",
+      "provenance": "Reference-derived",
+      "notes": "PavingStones070 follows the entrance side of the open lot. No parcel line asserted.",
+      "x": -12432.55,
+      "z": 357.87,
+      "y": 0.057,
+      "yaw": 1.75,
+      "width": 2.1,
+      "depth": 2.33
+    },
+    {
+      "id": "driveway",
+      "asset": "EntrancePath",
+      "provenance": "Approximate",
+      "notes": "The strip links the field to the existing path. Angled to leave the side walk open.",
+      "x": -12428.1,
+      "z": 354.09,
+      "y": 0.049,
+      "yaw": -55.3,
+      "width": 1.35,
+      "depth": 1.72
+    },
+    {
+      "id": "parking",
+      "asset": "ParkingPair",
+      "provenance": "Artist-authored",
+      "notes": "Two marked bays at the dwelling side. The centre remains open.",
+      "x": -12433.52,
+      "z": 359.43,
+      "y": 0.076,
+      "yaw": 1.75,
+      "width": 0.82,
+      "depth": 0.93
+    },
+    {
+      "id": "entry-posts",
+      "asset": "CourtEntry",
+      "provenance": "Reference-derived",
+      "notes": "Open gate throat beside the pedestrian access. Positions are representative.",
+      "x": -12431.17,
+      "z": 354.22,
+      "y": 0.076,
+      "yaw": 1.75,
+      "width": 0.88,
+      "depth": 0.83
+    },
+    {
+      "id": "wall-return-west",
+      "asset": "CourtWall",
+      "provenance": "Artist-authored",
+      "notes": "Short return, with the open yard visible beyond it.",
+      "x": -12434.92,
+      "z": 353.85,
+      "y": 0.062,
+      "yaw": 1.75,
+      "width": 0.9,
+      "depth": 0.79
+    },
+    {
+      "id": "seating",
+      "asset": "PaintedBench",
+      "provenance": "Reference-derived",
+      "notes": "CC0 Poly Haven bench tucked against the landscaped side of the apron.",
+      "x": -12435.8,
+      "z": 357.71,
+      "y": 0.071,
+      "yaw": 90.5,
+      "width": 1,
+      "depth": 1
+    },
+    {
+      "id": "inlet-garden",
+      "asset": "PlantingBed",
+      "provenance": "Artist-authored",
+      "notes": "Rain garden at the low, quieter edge of the entrance.",
+      "x": -12436.21,
+      "z": 359.57,
+      "y": 0.069,
+      "yaw": 90.5,
+      "width": 0.79,
+      "depth": 1
+    }
+  ]
+}

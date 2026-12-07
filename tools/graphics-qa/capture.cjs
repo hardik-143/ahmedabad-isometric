@@ -26,7 +26,7 @@ for (const [lib, want] of Object.entries({
 }
 
 const [run = 'before', url = 'http://127.0.0.1:7811/?hq'] = process.argv.slice(2);
-const docs = path.resolve(__dirname, '../../docs/graphics');
+const docs = process.env.QA_OUTPUT_DIR || path.resolve(__dirname, '../../docs/graphics');
 const media = path.join(docs, 'captures');
 const baselinePath = path.join(docs, 'measurements-before.json');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,6 +43,7 @@ const pct = (list, p) =>
 function instrument() {
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const qa = (window.graphicsQA = { active: false, samples: [], gpu: [], camera: null, lock: null });
+  const issuedAt = new WeakMap();
   let tick = 0,
     previous = 0,
     gl,
@@ -65,12 +66,15 @@ function instrument() {
       if (timer && !gl.getParameter(timer.GPU_DISJOINT_EXT)) {
         while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
           const done = pending.shift();
-          qa.gpu.push(gl.getQueryParameter(done, gl.QUERY_RESULT) / 1e6);
+          const gpuMs = gl.getQueryParameter(done, gl.QUERY_RESULT) / 1e6;
+          qa.gpu.push(gpuMs);
+          if (qa.onGpuResult) qa.onGpuResult(issuedAt.get(done), gpuMs);
           gl.deleteQuery(done);
         }
         if (++tick % 9 === 0 && !gl.getQuery(timer.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) {
           query = gl.createQuery();
           gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+          if (qa.onGpuResult) issuedAt.set(query, now);
         }
       } else {
         pending.forEach((q) => gl.deleteQuery(q));
@@ -100,10 +104,10 @@ function instrument() {
   };
 }
 
-async function launch(url, contextOptions = {}) {
+async function launch(url, contextOptions = {}, beforeStartup) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    headless: true,
+    headless: process.env.QA_HEADED !== '1',
     args: [
       '--use-gl=angle',
       '--use-angle=' + (process.env.ANGLE || 'metal'),
@@ -112,6 +116,7 @@ async function launch(url, contextOptions = {}) {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--enable-precise-memory-info',
+      ...(process.env.QA_UNCAPPED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
     ],
   });
   const context = await browser.newContext({
@@ -130,6 +135,7 @@ async function launch(url, contextOptions = {}) {
     if (r.url().startsWith(new URL(url).origin) && r.status() >= 400) failed.push(r.url());
   });
   await page.addInitScript(instrument);
+  if (beforeStartup) await page.addInitScript(beforeStartup);
   // The exact npm packages behind the CDN URLs are used locally for repeatable test runs.
   await page.route('https://cdn.jsdelivr.net/npm/**', async (route) => {
     const match = new URL(route.request().url()).pathname.match(
@@ -148,8 +154,9 @@ async function launch(url, contextOptions = {}) {
   try {
     await ready(page);
   } catch (error) {
+    const state=await page.evaluate(()=>({url:location.href,loader:document.querySelector('#loader')?.innerText,character:window.AMD?.CHAR?.state,walk:window.AMD?.WALK?.on})).catch(()=>null);
     await browser.close();
-    throw error;
+    throw new Error(JSON.stringify({state,errors,failed}),{cause:error});
   }
   return { browser, page, errors, failed };
 }
@@ -173,6 +180,7 @@ async function ready(page) {
           camera.updateProjectionMatrix();
           camera.updateMatrixWorld();
         }
+        graphicsQA.projection = { near: camera.near, far: camera.far, aspect: camera.aspect };
         graphicsQA.camera = {
           position: camera.position.toArray(),
           quaternion: camera.quaternion.toArray(),

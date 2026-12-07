@@ -1,0 +1,269 @@
+{
+  "errors": [],
+  "failed": [],
+  "route": [
+    {
+      "stop": "riverfront",
+      "elapsedS": 6.38,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1842,
+      "textures": 49,
+      "heapAfterGcMiB": 428.1,
+      "resident": 14,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 12.74,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 49,
+      "heapAfterGcMiB": 370.9,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 19.11,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 49,
+      "heapAfterGcMiB": 415.6,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 25.48,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 49,
+      "heapAfterGcMiB": 371.3,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 31.84,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 415.8,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 38.21,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 371.6,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 44.58,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 416.7,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 50.95,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 371.9,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 57.31,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 416.7,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 63.67,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 372,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 70.04,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 416.5,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 76.41,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 372.1,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 82.78,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 416.7,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 89.14,
+      "fps": 60,
+      "p95Ms": 16.7,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 372.3,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "riverfront",
+      "elapsedS": 95.5,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1826,
+      "textures": 51,
+      "heapAfterGcMiB": 416.7,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    },
+    {
+      "stop": "sg-highway",
+      "elapsedS": 101.88,
+      "fps": 60,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "geometries": 1796,
+      "textures": 51,
+      "heapAfterGcMiB": 372.7,
+      "resident": 12,
+      "failures": 0,
+      "contextLost": false
+    }
+  ],
+  "scooter": {
+    "name": "CG Road boundary",
+    "start": [
+      -1460.877304148284,
+      4.510288097453743
+    ],
+    "end": [
+      -1449.720903652986,
+      -47.411105014823356
+    ],
+    "distance": 53.1,
+    "crossedChunk": true,
+    "camera": {
+      "position": [
+        -1450.8441474049325,
+        2.222503477902381,
+        -42.183578409777255
+      ],
+      "quaternion": [
+        -0.059628544362314656,
+        -0.1054389237795434,
+        -0.006333937977144947,
+        0.992616215502822
+      ],
+      "fov": 57.048371520542425
+    },
+    "player": [
+      -1449.7596073042669,
+      0,
+      -47.23097993829148
+    ],
+    "heading": -1.3591434919118073,
+    "pixelRatio": 1,
+    "buffer": [
+      1366,
+      768
+    ],
+    "geometries": 1827,
+    "textures": 49,
+    "programs": 145,
+    "heapMiB": 800,
+    "residentChunks": 12,
+    "streamFailures": 0,
+    "frames": 432,
+    "seconds": 7.2,
+    "fps": 60,
+    "medianMs": 16.7,
+    "p95Ms": 16.7,
+    "maxMs": 16.8,
+    "cpuP50Ms": 3.6,
+    "gpuSamples": 48,
+    "gpuP50Ms": 6.09,
+    "drawP50": 264,
+    "trisP50": 2113877
+  }
+}

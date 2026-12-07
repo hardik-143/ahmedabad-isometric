@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Street composition · GTA Ahmedabad Asset Studio</title>
+<link rel="icon" href="/game/icon-192.png">
+<link rel="stylesheet" href="./street.css">
+<body>
+  <header>
+    <div class="heading">
+      <a href="/" class="return" aria-label="Back to Asset Studio">‹ Asset Studio</a>
+      <h1>Street composition</h1>
+    </div>
+    <label class="location">Location<select id="site">
+      <option value="kalupur-lane">Kalupur · historic lane</option>
+      <option value="bopal-court">Bopal · residential approach</option>
+    </select></label>
+    <div class="files">
+      <button id="save">Save draft</button>
+      <button id="export">Export JSON</button>
+      <label class="file">Import JSON<input type="file" id="import" accept=".json,application/json"></label>
+    </div>
+  </header>
+  <main>
+    <section class="viewport" aria-label="Live street">
+      <div class="view-toolbar">
+        <div class="segmented" role="group" aria-label="Comparison">
+          <button id="baseline" aria-pressed="false">Baseline</button>
+          <button id="candidate" aria-pressed="true">Proposal</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="clearance"> Collision preview</label>
+        <button id="reset">Return to camera</button>
+      </div>
+      <iframe id="game" src="/game/?street" title="GTA Ahmedabad live player camera" allow="autoplay" tabindex="0"></iframe>
+      <div class="stage-message" id="stage" hidden></div>
+      <div class="caption"><strong id="scene-name">Opening a street</strong><span id="scene-notes"></span></div>
+    </section>
+    <aside class="panel" aria-label="Street layout controls">
+      <section>
+        <h2>Surveyed footprint</h2>
+        <div class="inline">
+          <select aria-label="Surveyed building" id="building"><option value="">Select a building</option></select>
+          <button id="pick-building" title="Pick a building in the live viewport">Pick in game</button>
+        </div>
+        <div class="inline edge">
+          <label>Wall edge<select id="edge" disabled></select></label>
+          <label>Along edge<select id="along"><option value="0.25">Quarter</option><option value="0.5" selected>Centre</option><option value="0.75">Three quarters</option></select></label>
+        </div>
+        <output id="building-info">Building outlines come from the loaded map.</output>
+      </section>
+      <section>
+        <h2>Placement</h2>
+        <div class="inline">
+          <select id="asset" aria-label="Asset library"></select>
+          <button id="add">Add</button>
+        </div>
+        <label class="sr" for="items">Placed assets</label>
+        <select id="items" size="6"></select>
+        <p id="asset-count" class="hint"></p>
+        <form id="edit">
+          <div class="fields">
+            <label>X, metres<input type="number" step="any" id="x" required></label>
+            <label>Height<input type="number" step="any" id="y" required></label>
+            <label>Z, metres<input type="number" step="any" id="z" required></label>
+            <label>Rotation °<input type="number" step="any" id="yaw" required></label>
+            <label>Width ×<input type="number" step="any" id="width" min=".12" required></label>
+            <label>Depth ×<input type="number" step="any" id="depth" min=".09" required></label>
+          </div>
+          <div class="inline entry">
+            <label>Provenance<select id="provenance"></select></label>
+            <button type="button" id="pick-position">Place in game</button>
+          </div>
+          <label>Placement note<textarea id="notes" rows="2" maxlength="500"></textarea></label>
+          <div class="row">
+            <button class="primary" type="submit">Apply placement</button>
+            <button type="button" id="attach">Snap to wall</button>
+            <button type="button" id="remove" class="destructive">Remove</button>
+          </div>
+        </form>
+      </section>
+      <section>
+        <h2>Clearance</h2>
+        <p class="hint">Orange marks road edges. Pink outlines indicate a potential conflict.</p>
+        <ul id="warnings"></ul>
+      </section>
+    </aside>
+  </main>
+  <footer role="status" id="status">Loading GTA Ahmedabad and its streamed geometry.</footer>
+<script type="module" src="./editor.js"></script>
+</body></html>

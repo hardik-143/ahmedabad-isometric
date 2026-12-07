@@ -1,5 +1,7 @@
 # Graphics architecture
 
+The Phase 1.1 implementation extends these systems with district GLBs, frontage pools, photographed materials, local lighting and fitted clothing. [Phase 1.1 graphics architecture](phase11/architecture.md)
+
 The application runs as browser ES modules on Three.js 0.160.0. World dimensions are metres, with east along +X, north along −Z and up along +Y. The same survey geometry drives footprints, collision, routes, station placement and chunk lookup. Geometry local to a chunk carries its survey origin on the mesh transform.
 
 ## Frame and settings
@@ -64,3 +66,7 @@ node tools/bus_pack.mjs /tmp/vehicles-raw.glb public/models/vehicles.glb
 ```
 
 The full data pipeline in `tools/build.sh` generates geodata first and then copies the runtime and graphics assets from `public/` to `dist/`. Vercel serves `public/` directly. See the [measurement and reproduction instructions](validation.md).
+
+The citywide street kit, fitted player wardrobe, facade LOD and night-market performance measurements are documented in the [Phase 1.2 architecture](phase12/architecture.md) and [matched player-camera gallery](phase12/comparison.html).
+
+Phase 1.3 replaces the default head, eyes and hair on the existing rig, revises near tree geometry and distant crowns, and extends surveyed street access. [Character fitting](phase13/character-overhaul.md) · [Vegetation](phase13/vegetation-system.md) · [Street placement](phase13/environment-polish.md) · [Release review](phase13/graphics-signoff.md)
